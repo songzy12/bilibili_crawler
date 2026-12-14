@@ -3,6 +3,8 @@ import os
 import sys
 import time
 
+import requests
+
 from . import constant
 from . import crawler_util
 from . import dynamic_util
@@ -22,7 +24,8 @@ def parse_user_ids(user_ids_file):
                     f"Invalid user ID in {user_ids_file}:{line_number}: "
                     "expected digits before an optional # comment"
                 )
-            user_ids.append((int(user_id), comment.strip() if separator else ""))
+            user_ids.append(
+                (int(user_id), comment.strip() if separator else ""))
 
     if not user_ids:
         raise ValueError(f"No user IDs found in {user_ids_file}")
@@ -52,7 +55,8 @@ def update_metadata(metadata_dict, mid, cookie, force_update_all, pending_ids, o
             break
         metadata_dict.update(cur_metadata_dict)
 
-        dynamic_api_url = dynamic_util.build_next_dynamic_api_url(mid, api_resp)
+        dynamic_api_url = dynamic_util.build_next_dynamic_api_url(
+            mid, api_resp)
 
     if unseen_pending:
         print(
@@ -71,7 +75,8 @@ def has_new_metadata(metadata_dict, cur_metadata_dict):
 
 
 def download_picture(mid, picture_url, pub_ts, index, cookie, output_dir=storage_util.DEFAULT_OUTPUT_DIR):
-    filepath = storage_util.build_picture_filepath(mid, picture_url, pub_ts, index, output_dir)
+    filepath = storage_util.build_picture_filepath(
+        mid, picture_url, pub_ts, index, output_dir)
     if os.path.exists(filepath):
         print(f"skipped: {picture_url} {filepath}")
         return
@@ -84,10 +89,27 @@ def download_picture(mid, picture_url, pub_ts, index, cookie, output_dir=storage
 
 
 def download_pictures(mid, metadata_dict, cookie, output_dir=storage_util.DEFAULT_OUTPUT_DIR):
-    for item in metadata_dict.values():
+    for dynamic_id, item in metadata_dict.items():
         pub_ts = item["upload_timestamp"]
+        description_filepath = storage_util.build_description_filepath(
+            mid, dynamic_id, pub_ts, output_dir)
+        if not os.path.exists(description_filepath):
+            try:
+                response = crawler_util.fetch_opus_detail(dynamic_id, cookie)
+                time.sleep(constant.SLEEP_INTERVAL_AFTER_API_CALL_SECS)
+                description = dynamic_util.parse_opus_description(response)
+            except (requests.RequestException, ValueError) as exc:
+                print(
+                    f"Warning: could not fetch description for dynamic {dynamic_id}: {exc}",
+                    file=sys.stderr,
+                )
+            else:
+                storage_util.dump_description(
+                    description, description_filepath)
+
         for index, picture_url in enumerate(item["pictures"]):
-            download_picture(mid, picture_url, pub_ts, index, cookie, output_dir)
+            download_picture(mid, picture_url, pub_ts,
+                             index, cookie, output_dir)
 
 
 def main():
@@ -126,7 +148,8 @@ def main():
 
         metadata_dict = storage_util.load_metadata(mid, args.output_dir)
         pending_ids = storage_util.load_pending_ids(mid, args.output_dir)
-        update_metadata(metadata_dict, mid, cookie, args.force_update_all, pending_ids, args.output_dir)
+        update_metadata(metadata_dict, mid, cookie,
+                        args.force_update_all, pending_ids, args.output_dir)
         storage_util.dump_metadata(mid, metadata_dict, args.output_dir)
         storage_util.dump_pending_ids(mid, pending_ids, args.output_dir)
         download_pictures(mid, metadata_dict, cookie, args.output_dir)

@@ -1,6 +1,14 @@
 <https://space.bilibili.com/34579852/dynamic>
 <https://t.bilibili.com/1016739370268360729>
 
+Post text is stored in a UTF-8 `description_<dynamic-id>.txt` file beside that
+post's pictures, not in `picture_urls.json`. During picture downloads, missing
+descriptions are fetched from the opus detail API and saved immediately,
+including for previously downloaded pictures. Failed lookups are reported and
+retried on the next run. Previously saved descriptions in metadata are migrated
+to these text files. Unsupported text-node or paragraph types are reported
+rather than saved as incomplete descriptions.
+
 ## API URL
 
 <https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/space?host_mid=34579852>

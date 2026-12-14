@@ -58,6 +58,23 @@ def build_picture_filepath(mid, url, pub_ts, index, output_dir=DEFAULT_OUTPUT_DI
     )
 
 
+def build_description_filepath(mid, dynamic_id, pub_ts, output_dir=DEFAULT_OUTPUT_DIR):
+    pub_dt = datetime.fromtimestamp(int(pub_ts))
+    return os.path.join(
+        output_dir,
+        "dynamic",
+        str(mid),
+        pub_dt.strftime("%Y/%m/%d_%H%M%S"),
+        f"description_{dynamic_id}.txt",
+    )
+
+
+def dump_description(description, filepath):
+    make_parent_dirs_if_not_exist(filepath)
+    with open(filepath, mode="w", encoding="utf-8") as f:
+        f.write(description)
+
+
 def dump_picture(picture_content, filepath):
     make_parent_dirs_if_not_exist(filepath)
     with open(filepath, "wb") as f:
