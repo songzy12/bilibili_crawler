@@ -1,5 +1,9 @@
+import os
+import tempfile
+
 import requests
 from . import constant
+from . import storage_util
 
 
 def fetch_dynamic_api(api_url, cookie):
@@ -14,7 +18,7 @@ def fetch_opus_detail(dynamic_id, cookie):
     headers = {"User-Agent": "Mozilla/5.0", "Referer": "https://www.bilibili.com/"}
     if cookie:
         headers["Cookie"] = cookie
-    print(f"fetching description for dynamic: {dynamic_id}")
+    print(f"fetching details for dynamic: {dynamic_id}")
     response = requests.get(
         constant.OPUS_DETAIL_API_ROOT,
         params={"id": dynamic_id},
@@ -23,6 +27,27 @@ def fetch_opus_detail(dynamic_id, cookie):
     )
     response.raise_for_status()
     return response.json()
+
+
+def download_live_photo(live_url, filepath, cookie):
+    storage_util.make_parent_dirs_if_not_exist(filepath)
+    headers = {"User-Agent": "Mozilla/5.0", "Referer": "https://www.bilibili.com/"}
+    if cookie:
+        headers["Cookie"] = cookie
+    temp_path = None
+    try:
+        with requests.get(live_url, headers=headers, stream=True, timeout=30) as response:
+            response.raise_for_status()
+            with tempfile.NamedTemporaryFile(dir=os.path.dirname(filepath), delete=False) as temp:
+                temp_path = temp.name
+                for chunk in response.iter_content(chunk_size=65536):
+                    temp.write(chunk)
+                if temp.tell() == 0:
+                    raise requests.RequestException("Empty live photo response")
+        os.replace(temp_path, filepath)
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            os.unlink(temp_path)
 
 
 def fetch_picture(picture_url, cookie=None):

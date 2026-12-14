@@ -2,6 +2,7 @@ import argparse
 import os
 import sys
 import time
+from urllib.parse import urlsplit
 
 import requests
 
@@ -88,24 +89,66 @@ def download_picture(mid, picture_url, pub_ts, index, cookie, output_dir=storage
     storage_util.dump_picture(picture_content, filepath)
 
 
+def download_live_photos(mid, dynamic_id, item, response, cookie, output_dir):
+    live_photos = dynamic_util.parse_opus_live_photos(response)
+    if str(response["data"]["item"]["id_str"]) != str(dynamic_id):
+        raise ValueError(f"Opus response ID does not match dynamic {dynamic_id}")
+    for still_url, live_url in live_photos:
+        still = urlsplit(still_url)
+        matches = [
+            (index, url) for index, url in enumerate(item["pictures"])
+            if (urlsplit(url).hostname, urlsplit(url).path) == (still.hostname, still.path)
+        ]
+        if len(matches) != 1:
+            raise ValueError(f"Cannot uniquely match live photo to a picture in dynamic {dynamic_id}")
+        index, picture_url = matches[0]
+        picture_filepath = storage_util.build_picture_filepath(
+            mid, picture_url, item["upload_timestamp"], index, output_dir)
+        filepath = storage_util.build_live_photo_filepath(picture_filepath, live_url)
+        if not os.path.exists(filepath):
+            print(f"crawling live photo: {live_url} -> storing at: {filepath}")
+            try:
+                crawler_util.download_live_photo(live_url, filepath, cookie)
+            finally:
+                time.sleep(constant.SLEEP_INTERVAL_AFTER_PICTURE_DOWNLOAD_SECS)
+
+
 def download_pictures(mid, metadata_dict, cookie, output_dir=storage_util.DEFAULT_OUTPUT_DIR):
     for dynamic_id, item in metadata_dict.items():
         pub_ts = item["upload_timestamp"]
         description_filepath = storage_util.build_description_filepath(
             mid, dynamic_id, pub_ts, output_dir)
-        if not os.path.exists(description_filepath):
+        checked_filepath = description_filepath + ".live-checked"
+        need_description = not os.path.exists(description_filepath)
+        need_live_photos = not os.path.exists(checked_filepath)
+        if need_description or need_live_photos:
             try:
-                response = crawler_util.fetch_opus_detail(dynamic_id, cookie)
-                time.sleep(constant.SLEEP_INTERVAL_AFTER_API_CALL_SECS)
-                description = dynamic_util.parse_opus_description(response)
+                try:
+                    response = crawler_util.fetch_opus_detail(dynamic_id, cookie)
+                finally:
+                    time.sleep(constant.SLEEP_INTERVAL_AFTER_API_CALL_SECS)
             except (requests.RequestException, ValueError) as exc:
                 print(
-                    f"Warning: could not fetch description for dynamic {dynamic_id}: {exc}",
+                    f"Warning: could not fetch details for dynamic {dynamic_id}: {exc}",
                     file=sys.stderr,
                 )
             else:
-                storage_util.dump_description(
-                    description, description_filepath)
+                if need_description:
+                    try:
+                        description = dynamic_util.parse_opus_description(response)
+                    except ValueError as exc:
+                        print(f"Warning: could not parse description for dynamic {dynamic_id}: {exc}",
+                              file=sys.stderr)
+                    else:
+                        storage_util.dump_description(description, description_filepath)
+                if need_live_photos:
+                    try:
+                        download_live_photos(mid, dynamic_id, item, response, cookie, output_dir)
+                    except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+                        print(f"Warning: could not download live photos for dynamic {dynamic_id}: {exc}",
+                              file=sys.stderr)
+                    else:
+                        storage_util.dump_description("", checked_filepath)
 
         for index, picture_url in enumerate(item["pictures"]):
             download_picture(mid, picture_url, pub_ts,

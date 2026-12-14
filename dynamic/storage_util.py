@@ -1,6 +1,7 @@
 import os
 import json
 from datetime import datetime
+from urllib.parse import urlsplit
 
 DEFAULT_OUTPUT_DIR = "output"
 URLS_FILENAME = "picture_urls.json"
@@ -73,6 +74,13 @@ def dump_description(description, filepath):
     make_parent_dirs_if_not_exist(filepath)
     with open(filepath, mode="w", encoding="utf-8") as f:
         f.write(description)
+
+
+def build_live_photo_filepath(picture_filepath, live_url):
+    extension = os.path.splitext(urlsplit(live_url).path)[1].lower()
+    if extension not in (".mp4", ".mov"):
+        extension = ".video"
+    return picture_filepath + ".live" + extension
 
 
 def dump_picture(picture_content, filepath):

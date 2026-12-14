@@ -48,11 +48,10 @@ def parse_metadata(resp):
     return metadata, skipped_ids
 
 
-def parse_opus_description(resp):
+def opus_content(resp):
     if resp.get("code") != 0:
         raise ValueError(
             f"Opus API error {resp.get('code')}: {resp.get('message')}")
-
     try:
         modules = resp["data"]["item"]["modules"]
         content_modules = [module["module_content"] for module in modules
@@ -60,9 +59,15 @@ def parse_opus_description(resp):
         if len(content_modules) != 1 or content_modules[0] is None:
             raise ValueError(
                 "Opus response does not contain one content module")
+        return content_modules[0]["paragraphs"]
+    except (KeyError, TypeError) as exc:
+        raise ValueError(f"Malformed opus detail response: {exc}") from exc
 
+
+def parse_opus_description(resp):
+    try:
         paragraphs = []
-        for paragraph in content_modules[0]["paragraphs"]:
+        for paragraph in opus_content(resp):
             paragraph_type = paragraph["para_type"]
             if paragraph_type in (2, 6):
                 continue
@@ -79,3 +84,28 @@ def parse_opus_description(resp):
         return "\n".join(paragraphs)
     except (KeyError, TypeError) as exc:
         raise ValueError(f"Malformed opus detail response: {exc}") from exc
+
+
+def parse_opus_live_photos(resp):
+    try:
+        pictures = []
+        for paragraph in opus_content(resp):
+            if paragraph["para_type"] == 2:
+                paragraph_pictures = paragraph["pic"]["pics"]
+                if not isinstance(paragraph_pictures, list):
+                    raise ValueError("Invalid opus picture list")
+                pictures.extend(paragraph_pictures)
+        if not pictures:
+            raise ValueError("Opus response contains no pictures")
+        live_photos = []
+        for picture in pictures:
+            live_url = picture["live_url"]
+            if live_url is not None and not isinstance(live_url, str):
+                raise ValueError("Invalid live photo URL")
+            if live_url:
+                if not isinstance(picture["url"], str) or not picture["url"]:
+                    raise ValueError("Invalid live photo URL")
+                live_photos.append((picture["url"], live_url))
+        return live_photos
+    except (KeyError, TypeError) as exc:
+        raise ValueError(f"Malformed opus picture data: {exc}") from exc

@@ -9,6 +9,13 @@ retried on the next run. Previously saved descriptions in metadata are migrated
 to these text files. Unsupported text-node or paragraph types are reported
 rather than saved as incomplete descriptions.
 
+For live photos, the associated motion video is saved beside its still image,
+with `.live.mp4` or `.live.mov` appended to the picture filename (or `.live.video`
+when the URL has another extension). The files are separate, not a packaged
+phone-compatible Live Photo. Previously downloaded posts are checked once;
+failed checks or downloads are retried on the next run. Remove the post's
+`description_<dynamic-id>.txt.live-checked` file to check it again.
+
 ## API URL
 
 <https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/space?host_mid=34579852>
