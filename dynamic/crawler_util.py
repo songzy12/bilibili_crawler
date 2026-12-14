@@ -11,7 +11,6 @@ def fetch_dynamic_api(api_url, cookie):
 
 
 def fetch_picture(picture_url, cookie=None):
-    print(f"crawling: {picture_url}")
     # Use minimal headers suitable for CDN image fetches.
     headers = {
         "User-Agent": constant.HEADERS_TEMPLATE.get("User-Agent", ""),

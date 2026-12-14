@@ -3,6 +3,7 @@ import os
 import sys
 import time
 
+from . import constant
 from . import crawler_util
 from . import dynamic_util
 from . import storage_util
@@ -35,7 +36,7 @@ def update_metadata(metadata_dict, mid, cookie, force_update_all, pending_ids, o
     persisted_pending = pending_ids.copy()
     while dynamic_api_url != "":
         api_resp = crawler_util.fetch_dynamic_api(dynamic_api_url, cookie)
-        time.sleep(3)
+        time.sleep(constant.SLEEP_INTERVAL_AFTER_API_CALL_SECS)
 
         cur_metadata_dict, skipped_ids = dynamic_util.parse_metadata(api_resp)
         unseen_pending.difference_update(cur_metadata_dict, skipped_ids)
@@ -76,8 +77,9 @@ def download_picture(mid, picture_url, pub_ts, index, cookie, output_dir=storage
         return
 
     picture_content = crawler_util.fetch_picture(picture_url, cookie)
-    time.sleep(3)
+    time.sleep(constant.SLEEP_INTERVAL_AFTER_PICTURE_DOWNLOAD_SECS)
 
+    print(f"crawling: {picture_url} -> storing at: {filepath}")
     storage_util.dump_picture(picture_content, filepath)
 
 
@@ -108,7 +110,6 @@ def main():
     )
     parser.add_argument(
         "--force-update-all",
-        "--force_update_all",
         action="store_true",
         help="Whether to force update all picture URLs",
     )
