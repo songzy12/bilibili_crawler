@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bilibili Dynamic Browser</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #18191c;
+      --muted: #61666d;
+      --border: #e3e5e7;
+      --accent: #00aeec;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #121316;
+        --card: #1c1e22;
+        --text: #e7e9ea;
+        --muted: #9499a0;
+        --border: #2c2f36;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+    }
+    .toolbar {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .toolbar h1 {
+      font-size: 16px;
+      margin: 0 8px 0 0;
+    }
+    select, input, button {
+      font: inherit;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+    }
+    input[type="search"] {
+      flex: 1 1 200px;
+    }
+    button {
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .status {
+      color: var(--muted);
+      font-size: 13px;
+      margin-left: auto;
+    }
+    main {
+      max-width: 960px;
+      margin: 16px auto 40px;
+      padding: 0 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .post {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .post-header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      align-items: baseline;
+      margin-bottom: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .post-author {
+      font-weight: 600;
+      color: var(--text);
+      font-size: 14px;
+    }
+    .post-header a {
+      color: var(--accent);
+      text-decoration: none;
+      margin-left: auto;
+    }
+    .post-desc {
+      white-space: pre-wrap;
+      line-height: 1.5;
+      margin: 0 0 12px;
+      word-break: break-word;
+    }
+    .media-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 8px;
+    }
+    .media-item {
+      position: relative;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #0001;
+      aspect-ratio: 1 / 1;
+    }
+    .media-item img, .media-item video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      cursor: zoom-in;
+    }
+    .live-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      background: rgba(0, 0, 0, 0.65);
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .load-more {
+      align-self: center;
+      padding: 8px 20px;
+    }
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.88);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 24px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img, .lightbox video {
+      max-width: 92vw;
+      max-height: 88vh;
+      object-fit: contain;
+      border-radius: 6px;
+    }
+    .lightbox-btn {
+      position: fixed;
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+      border: none;
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      font-size: 20px;
+      cursor: pointer;
+    }
+    .lightbox-close { top: 16px; right: 16px; }
+    .lightbox-prev { left: 16px; top: 50%; transform: translateY(-50%); }
+    .lightbox-next { right: 16px; top: 50%; transform: translateY(-50%); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="toolbar">
+      <h1>Dynamic Browser</h1>
+      <select id="userSelect"></select>
+      <input id="searchInput" type="search" placeholder="Search text, ID, or date (YYYY-MM-DD)...">
+      <span id="statusText" class="status">Loading...</span>
+    </div>
+  </header>
+  <main id="feed"></main>
+  <div id="lightbox" class="lightbox">
+    <button id="lbClose" class="lightbox-btn lightbox-close" title="Close">&times;</button>
+    <button id="lbPrev" class="lightbox-btn lightbox-prev" title="Previous">&#8249;</button>
+    <div id="lbContent"></div>
+    <button id="lbNext" class="lightbox-btn lightbox-next" title="Next">&#8250;</button>
+  </div>
+  <script>
+    const PAGE_SIZE = 30;
+    const userSelect = document.getElementById("userSelect");
+    const searchInput = document.getElementById("searchInput");
+    const statusText = document.getElementById("statusText");
+    const feed = document.getElementById("feed");
+    const lightbox = document.getElementById("lightbox");
+    const lbContent = document.getElementById("lbContent");
+
+    let currentOffset = 0;
+    let totalPosts = 0;
+    let lightboxItems = [];
+    let lightboxIndex = 0;
+    let searchTimer = null;
+
+    async function loadUsers() {
+      const resp = await fetch("/api/users");
+      const users = await resp.json();
+      userSelect.innerHTML = "";
+      const allOpt = document.createElement("option");
+      allOpt.value = "";
+      allOpt.textContent = `All users (${users.reduce((s, u) => s + u.post_count, 0)})`;
+      userSelect.appendChild(allOpt);
+      for (const user of users) {
+        const opt = document.createElement("option");
+        opt.value = user.mid;
+        opt.textContent = user.name ? `${user.name} (${user.mid}) - ${user.post_count}` : `${user.mid} - ${user.post_count}`;
+        userSelect.appendChild(opt);
+      }
+    }
+
+    function createMediaElement(mediaItem, allMedia, index) {
+      const wrap = document.createElement("div");
+      wrap.className = "media-item";
+      let showingLive = false;
+
+      function renderMedia() {
+        wrap.innerHTML = "";
+        const useLive = showingLive && mediaItem.live_url;
+        const el = document.createElement(useLive ? "video" : "img");
+        el.src = useLive ? mediaItem.live_url : mediaItem.image_url;
+        if (useLive) {
+          el.autoplay = true;
+          el.loop = true;
+          el.muted = true;
+          el.playsInline = true;
+          el.controls = true;
+        } else {
+          el.loading = "lazy";
+        }
+        el.addEventListener("click", () => openLightbox(allMedia, index));
+        wrap.appendChild(el);
+
+        if (mediaItem.live_url) {
+          const badge = document.createElement("button");
+          badge.className = "live-badge";
+          badge.type = "button";
+          badge.textContent = showingLive ? "IMG" : "LIVE";
+          badge.addEventListener("click", (e) => {
+            e.stopPropagation();
+            showingLive = !showingLive;
+            renderMedia();
+          });
+          wrap.appendChild(badge);
+        }
+      }
+
+      renderMedia();
+      return wrap;
+    }
+
+    function renderPosts(posts, append) {
+      if (!append) {
+        feed.innerHTML = "";
+      } else {
+        const oldBtn = feed.querySelector(".load-more");
+        if (oldBtn) oldBtn.remove();
+      }
+
+      for (const post of posts) {
+        const card = document.createElement("article");
+        card.className = "post";
+
+        const header = document.createElement("div");
+        header.className = "post-header";
+        const author = document.createElement("span");
+        author.className = "post-author";
+        author.textContent = post.author_name ? `${post.author_name} (${post.mid})` : post.mid;
+        const date = document.createElement("span");
+        date.textContent = post.date;
+        const link = document.createElement("a");
+        link.href = post.t_url;
+        link.target = "_blank";
+        link.rel = "noreferrer";
+        link.textContent = `#${post.dynamic_id}`;
+        header.append(author, date, link);
+        card.appendChild(header);
+
+        if (post.description) {
+          const desc = document.createElement("p");
+          desc.className = "post-desc";
+          desc.textContent = post.description;
+          card.appendChild(desc);
+        }
+
+        if (post.media.length > 0) {
+          const grid = document.createElement("div");
+          grid.className = "media-grid";
+          post.media.forEach((item, idx) => {
+            grid.appendChild(createMediaElement(item, post.media, idx));
+          });
+          card.appendChild(grid);
+        }
+
+        feed.appendChild(card);
+      }
+
+      if (currentOffset < totalPosts) {
+        const btn = document.createElement("button");
+        btn.className = "primary load-more";
+        btn.textContent = `Load more (${currentOffset} / ${totalPosts})`;
+        btn.addEventListener("click", () => fetchPosts(true));
+        feed.appendChild(btn);
+      }
+    }
+
+    async function fetchPosts(append = false) {
+      if (!append) currentOffset = 0;
+      const params = new URLSearchParams({
+        offset: String(currentOffset),
+        limit: String(PAGE_SIZE),
+      });
+      if (userSelect.value) params.set("mid", userSelect.value);
+      if (searchInput.value.trim()) params.set("q", searchInput.value.trim());
+
+      const resp = await fetch(`/api/posts?${params}`);
+      const data = await resp.json();
+      totalPosts = data.total;
+      currentOffset += data.posts.length;
+      statusText.textContent = `${totalPosts} post(s)`;
+      renderPosts(data.posts, append);
+    }
+
+    function openLightbox(items, index) {
+      lightboxItems = items;
+      lightboxIndex = index;
+      renderLightbox();
+      lightbox.classList.add("open");
+    }
+
+    function renderLightbox() {
+      lbContent.innerHTML = "";
+      const item = lightboxItems[lightboxIndex];
+      if (!item) return;
+      if (item.live_url) {
+        const video = document.createElement("video");
+        video.src = item.live_url;
+        video.controls = true;
+        video.autoplay = true;
+        video.loop = true;
+        lbContent.appendChild(video);
+      } else {
+        const img = document.createElement("img");
+        img.src = item.image_url;
+        lbContent.appendChild(img);
+      }
+    }
+
+    function closeLightbox() {
+      lightbox.classList.remove("open");
+      lbContent.innerHTML = "";
+    }
+
+    document.getElementById("lbClose").addEventListener("click", closeLightbox);
+    document.getElementById("lbPrev").addEventListener("click", () => {
+      lightboxIndex = (lightboxIndex - 1 + lightboxItems.length) % lightboxItems.length;
+      renderLightbox();
+    });
+    document.getElementById("lbNext").addEventListener("click", () => {
+      lightboxIndex = (lightboxIndex + 1) % lightboxItems.length;
+      renderLightbox();
+    });
+    lightbox.addEventListener("click", (e) => {
+      if (e.target === lightbox) closeLightbox();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (!lightbox.classList.contains("open")) return;
+      if (e.key === "Escape") closeLightbox();
+      if (e.key === "ArrowLeft") document.getElementById("lbPrev").click();
+      if (e.key === "ArrowRight") document.getElementById("lbNext").click();
+    });
+
+    userSelect.addEventListener("change", () => fetchPosts(false));
+    searchInput.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => fetchPosts(false), 200);
+    });
+
+    (async () => {
+      await loadUsers();
+      await fetchPosts(false);
+    })();
+  </script>
+</body>
+</html>

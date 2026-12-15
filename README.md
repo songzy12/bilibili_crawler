@@ -61,3 +61,11 @@ python -m dynamic --cookie-file config/cookie.txt --user-ids-file config/user_id
 通过 `--time-range=1m` 仅下载运行开始前一个月内发布的动态（含边界），也可以指定其他正整数，例如 `--time-range=3m`。每个月按 30 天计算；默认值 `--time-range=all` 保持原有行为。也可以在 `config/flags.txt` 中设置。该选项不会删除已有数据：范围外的已缓存动态和待重试记录会保留，之后选择 `all` 时仍可处理。限定时间范围时，程序假设动态按发布时间倒序排列，且最多有一条置顶动态位于列表首位；遇到首条之后早于范围的动态时，处理完当前页面即停止翻页。如果排序或置顶不符合该假设，可能遗漏动态。无论 `all` 还是 `Nm`，默认都会在当前批次没有新动态时提前结束增量扫描，可用 `--force-update-all` 强制扫描选定范围内的全部页面。
 
 如果动态的图片详情暂不可用，程序会在标准错误输出中提示动态 ID，并将其记录在该用户目录的 `pending_dynamic_ids.json` 中。后续运行会在选定范围内重新查找这些动态；未找到的记录仍会保留并提示。
+
+### 本地浏览已爬取数据
+
+```
+python -m dynamic.browser --output-dir output --port 8000
+```
+
+也可直接运行 `./run_webapp.sh`。启动后在浏览器访问 `http://127.0.0.1:8000`，支持按用户筛选、按文本/日期/动态 ID 搜索、图片灯箱查看以及实况照片视频播放。可通过 `--user-ids-file` 指定用户备注文件（默认读取 `config/user_ids.txt`）。
