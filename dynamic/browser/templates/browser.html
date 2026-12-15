@@ -288,8 +288,8 @@
         el.src = useLive ? mediaItem.live_url : mediaItem.image_url;
         if (useLive) {
           el.autoplay = true;
-          el.loop = true;
-          el.muted = true;
+          el.loop = !mediaItem.is_video;
+          el.muted = !mediaItem.is_video;
           el.playsInline = true;
           el.controls = true;
         } else {
@@ -302,7 +302,7 @@
           const badge = document.createElement("button");
           badge.className = "live-badge";
           badge.type = "button";
-          badge.textContent = showingLive ? "IMG" : "LIVE";
+          badge.textContent = showingLive ? "IMG" : (mediaItem.is_video ? "VIDEO" : "LIVE");
           badge.addEventListener("click", (e) => {
             e.stopPropagation();
             showingLive = !showingLive;

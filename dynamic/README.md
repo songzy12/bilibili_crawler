@@ -16,6 +16,11 @@ phone-compatible Live Photo. Previously downloaded posts are checked once;
 failed checks or downloads are retried on the next run. Remove the post's
 `description_<dynamic-id>.txt.live-checked` file to check it again.
 
+`DYNAMIC_TYPE_AV` posts are always recorded: the cover is saved as
+the picture and the title and post text as the description. With `--download-videos`, the 720p MP4 (single
+stream with audio, via the `view` and `playurl` APIs) as `video_<bvid>.mp4` beside them.
+Failed video downloads are retried on the next run. Other video-like types are not handled.
+
 ## API URL
 
 <https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/space?host_mid=34579852>

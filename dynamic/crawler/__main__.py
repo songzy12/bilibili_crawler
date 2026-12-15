@@ -64,6 +64,11 @@ def main():
         metavar="all|Nm",
         help="Crawl all dates (default) or the last N months (30 days each), e.g. 1m",
     )
+    parser.add_argument(
+        "--download-videos",
+        action="store_true",
+        help="Also crawl video dynamics (DYNAMIC_TYPE_AV) as 720p MP4 files",
+    )
     args = parser.parse_args()
 
     time_range = None
@@ -94,7 +99,8 @@ def main():
                 for dynamic_id, item in metadata_dict.items()
                 if time_range[0] <= int(item["upload_timestamp"]) <= time_range[1]
             }
-        crawler.download_pictures(mid, filtered_metadata, cookie, args.output_dir)
+        crawler.download_pictures(mid, filtered_metadata, cookie, args.output_dir,
+                                 args.download_videos)
 
 
 if __name__ == "__main__":

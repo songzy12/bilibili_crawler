@@ -33,36 +33,67 @@ def reached_time_range_cutoff(resp, time_range, skip_first=False):
     return False
 
 
+def _in_time_range(item, time_range):
+    pub_ts = int(item["modules"]["module_author"]["pub_ts"])
+    return time_range is None or time_range[0] <= pub_ts <= time_range[1]
+
+
+def _parse_video(item):
+    module_dynamic = item["modules"]["module_dynamic"]
+    archive = (module_dynamic["major"] or {}).get("archive")
+    if not archive:
+        return None
+    cover = archive["cover"]
+    if cover.startswith("//"):
+        cover = "https:" + cover
+    return {
+        "t_url": "https://t.bilibili.com/" + item["id_str"],
+        "upload_timestamp": item["modules"]["module_author"]["pub_ts"],
+        "pictures": [cover],
+        "video": {
+            "bvid": archive["bvid"],
+            "title": archive["title"],
+            "duration": archive.get("duration_text", ""),
+            "text": (module_dynamic.get("desc") or {}).get("text") or "",
+        },
+    }
+
+
+def _parse_draw(item):
+    major = item["modules"]["module_dynamic"]["major"]
+    if major is None:
+        return None
+    draw = major["draw"]
+    return {
+        "t_url": "https://t.bilibili.com/" + item["id_str"],
+        "doc_id": draw["id"],
+        "upload_timestamp": item["modules"]["module_author"]["pub_ts"],
+        "pictures": [picture["src"] for picture in draw["items"]],
+    }
+
+
 def parse_metadata(resp, time_range=None):
     metadata = {}
     skipped_ids = set()
 
     for item in resp["data"]["items"]:
-        if item["type"] != "DYNAMIC_TYPE_DRAW":
+        if item["type"] == "DYNAMIC_TYPE_AV":
+            parse_item, kind = _parse_video, "video"
+        elif item["type"] == "DYNAMIC_TYPE_DRAW":
+            parse_item, kind = _parse_draw, "image"
+        else:
             continue
 
         id_str = item["id_str"]
-        if time_range is not None:
-            pub_ts = int(item["modules"]["module_author"]["pub_ts"])
-            if not time_range[0] <= pub_ts <= time_range[1]:
-                continue
-        module_dynamic = item["modules"]["module_dynamic"]
-        major = module_dynamic["major"]
-        if major is None:
-            print(f"Warning: dynamic {id_str} has no image details; will retry",
+        if not _in_time_range(item, time_range):
+            continue
+        parsed = parse_item(item)
+        if parsed is None:
+            print(f"Warning: dynamic {id_str} has no {kind} details; will retry",
                   file=sys.stderr)
             skipped_ids.add(id_str)
             continue
-
-        pub_ts = item["modules"]["module_author"]["pub_ts"]
-        draw = major["draw"]
-
-        metadata[id_str] = {
-            "t_url": "https://t.bilibili.com/" + id_str,
-            "doc_id": draw["id"],
-            "upload_timestamp": pub_ts,
-            "pictures": [item["src"] for item in draw["items"]],
-        }
+        metadata[id_str] = parsed
 
     return metadata, skipped_ids
 
@@ -127,3 +158,39 @@ def parse_opus_live_photos(resp):
         return live_photos
     except (KeyError, TypeError) as exc:
         raise ValueError(f"Malformed opus picture data: {exc}") from exc
+
+
+def parse_video_cid(resp):
+    if resp.get("code") != 0:
+        raise ValueError(f"Video view API error {resp.get('code')}: {resp.get('message')}")
+    try:
+        return resp["data"]["cid"]
+    except (KeyError, TypeError) as exc:
+        raise ValueError(f"Malformed video view response: {exc}") from exc
+
+
+def parse_video_urls(resp):
+    if resp.get("code") != 0:
+        raise ValueError(f"Video playurl API error {resp.get('code')}: {resp.get('message')}")
+    try:
+        durl = resp["data"]["durl"]
+        if len(durl) != 1 or not durl[0]["url"]:
+            raise ValueError("Expected exactly one video segment")
+        backup_urls = durl[0].get("backup_url") or []
+        if not isinstance(backup_urls, list):
+            raise ValueError("Invalid video backup_url list")
+        urls = []
+        seen = set()
+        for candidate in (durl[0]["url"], *backup_urls):
+            if isinstance(candidate, str) and candidate and candidate not in seen:
+                seen.add(candidate)
+                urls.append(candidate)
+        if not urls:
+            raise ValueError("Expected at least one video URL")
+        return urls
+    except (KeyError, TypeError) as exc:
+        raise ValueError(f"Malformed video playurl response: {exc}") from exc
+
+
+def parse_video_url(resp):
+    return parse_video_urls(resp)[0]

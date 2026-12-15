@@ -1,6 +1,10 @@
 DYNAMIC_API_ROOT = "https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/space"
 OPUS_DETAIL_API_ROOT = "https://api.bilibili.com/x/polymer/web-dynamic/v1/opus/detail"
 
+VIDEO_VIEW_API_ROOT = "https://api.bilibili.com/x/web-interface/view"
+VIDEO_PLAYURL_API_ROOT = "https://api.bilibili.com/x/player/playurl"
+VIDEO_QUALITY = 64  # 720p; single MP4 with audio
+
 SLEEP_INTERVAL_AFTER_API_CALL_SECS = 3
 SLEEP_INTERVAL_AFTER_PICTURE_DOWNLOAD_SECS = 5
 

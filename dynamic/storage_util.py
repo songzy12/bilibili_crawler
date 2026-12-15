@@ -24,8 +24,13 @@ def load_metadata(mid, output_dir=DEFAULT_OUTPUT_DIR):
 def dump_metadata(mid, picture_urls, output_dir=DEFAULT_OUTPUT_DIR):
     urls_filepath = get_metadata_filepath(mid, output_dir)
     make_parent_dirs_if_not_exist(urls_filepath)
+    ordered = dict(sorted(
+        picture_urls.items(),
+        key=lambda entry: (int(entry[1]["upload_timestamp"]), int(entry[0])),
+        reverse=True,
+    ))
     with open(urls_filepath, mode="w", encoding="utf-8") as f:
-        json.dump(picture_urls, f, ensure_ascii=False, indent=4)
+        json.dump(ordered, f, ensure_ascii=False, indent=4)
 
 
 def load_pending_ids(mid, output_dir=DEFAULT_OUTPUT_DIR):
@@ -68,6 +73,11 @@ def build_description_filepath(mid, dynamic_id, pub_ts, output_dir=DEFAULT_OUTPU
         pub_dt.strftime("%Y/%m/%d_%H%M%S"),
         f"description_{dynamic_id}.txt",
     )
+
+
+def build_video_filepath(mid, dynamic_id, bvid, pub_ts, output_dir=DEFAULT_OUTPUT_DIR):
+    description_path = build_description_filepath(mid, dynamic_id, pub_ts, output_dir)
+    return os.path.join(os.path.dirname(description_path), f"video_{bvid}.mp4")
 
 
 def dump_description(description, filepath):

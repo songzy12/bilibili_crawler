@@ -68,7 +68,16 @@ def collect_user_posts(mid, output_dir, author_name=""):
             media.append({
                 "image_url": _media_url(dynamic_root, pic_path),
                 "live_url": _media_url(dynamic_root, live_path) if live_path else None,
+                "is_video": False,
             })
+
+        video = item.get("video")
+        if video and media:
+            video_path = storage_util.build_video_filepath(
+                mid, dynamic_id, video["bvid"], pub_ts, output_dir)
+            if video_path in existing:
+                media[0]["live_url"] = _media_url(dynamic_root, video_path)
+                media[0]["is_video"] = True
 
         desc_path = storage_util.build_description_filepath(
             mid, dynamic_id, pub_ts, output_dir)

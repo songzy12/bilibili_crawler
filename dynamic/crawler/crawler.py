@@ -113,12 +113,68 @@ def download_live_photos(mid, dynamic_id, item, response, cookie, output_dir):
                 time.sleep(constant.SLEEP_INTERVAL_AFTER_PICTURE_DOWNLOAD_SECS)
 
 
+def download_video(mid, dynamic_id, item, cookie, output_dir):
+    video = item["video"]
+    pub_ts = item["upload_timestamp"]
+    description_filepath = storage_util.build_description_filepath(
+        mid, dynamic_id, pub_ts, output_dir)
+    if not os.path.exists(description_filepath):
+        text = "\n".join(part for part in (video["title"], video.get("text", "")) if part)
+        storage_util.dump_description(text, description_filepath)
+
+    filepath = storage_util.build_video_filepath(mid, dynamic_id, video["bvid"], pub_ts,
+                                                 output_dir)
+    if os.path.exists(filepath):
+        print(f"skipped: {video['bvid']} {filepath}")
+        return
+    try:
+        try:
+            cid = dynamic_util.parse_video_cid(
+                crawler_util.fetch_video_cid(video["bvid"], cookie))
+            time.sleep(constant.SLEEP_INTERVAL_AFTER_API_CALL_SECS)
+            video_urls = dynamic_util.parse_video_urls(
+                crawler_util.fetch_video_playurl(video["bvid"], cid, cookie))
+        finally:
+            time.sleep(constant.SLEEP_INTERVAL_AFTER_API_CALL_SECS)
+        print(f"crawling video: {video['bvid']} -> storing at: {filepath}")
+        last_exc = None
+        try:
+            for index, video_url in enumerate(video_urls):
+                try:
+                    crawler_util.download_file(
+                        video_url, filepath, cookie, "Empty video response"
+                    )
+                    last_exc = None
+                    break
+                except requests.RequestException as exc:
+                    last_exc = exc
+                    if index + 1 < len(video_urls):
+                        print(
+                            f"Retrying video {video['bvid']} with backup URL after error: {exc}",
+                            file=sys.stderr,
+                        )
+            if last_exc is not None:
+                raise last_exc
+        finally:
+            time.sleep(constant.SLEEP_INTERVAL_AFTER_PICTURE_DOWNLOAD_SECS)
+    except (requests.RequestException, ValueError) as exc:
+        print(f"Warning: could not download video for dynamic {dynamic_id}: {exc}",
+              file=sys.stderr)
+
+
 def download_pictures(mid,
                       metadata_dict,
                       cookie,
-                      output_dir=storage_util.DEFAULT_OUTPUT_DIR):
+                      output_dir=storage_util.DEFAULT_OUTPUT_DIR,
+                      download_videos=False):
     for dynamic_id, item in metadata_dict.items():
         pub_ts = item["upload_timestamp"]
+        if "video" in item:
+            for index, picture_url in enumerate(item["pictures"]):
+                download_picture(mid, picture_url, pub_ts, index, cookie, output_dir)
+            if download_videos:
+                download_video(mid, dynamic_id, item, cookie, output_dir)
+            continue
         description_filepath = storage_util.build_description_filepath(
             mid, dynamic_id, pub_ts, output_dir)
         checked_filepath = description_filepath + ".live-checked"
