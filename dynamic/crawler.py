@@ -36,8 +36,7 @@ def update_metadata(metadata_dict,
             persisted_pending.update(skipped_ids)
             storage_util.dump_pending_ids(mid, persisted_pending, output_dir)
 
-        if (time_range is None and
-                not has_new_metadata(metadata_dict, cur_metadata_dict) and
+        if (not has_new_metadata(metadata_dict, cur_metadata_dict) and
                 not force_update_all and not unseen_pending and not skipped_ids):
             print(f"no new metadata in the current batch, shortcutting...")
             break
