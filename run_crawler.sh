@@ -1,1 +1,1 @@
-python -m dynamic.crawler @config/flags.txt
+python -m dynamic.crawler @config/crawler_flags.txt "$@"

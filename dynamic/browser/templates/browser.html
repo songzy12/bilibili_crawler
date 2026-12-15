@@ -39,7 +39,7 @@
       padding: 12px 16px;
     }
     .toolbar {
-      max-width: 960px;
+      max-width: 1100px;
       margin: 0 auto;
       display: flex;
       flex-wrap: wrap;
@@ -75,9 +75,8 @@
       margin-left: auto;
     }
     main {
-      max-width: 960px;
-      margin: 16px auto 40px;
-      padding: 0 16px;
+      flex: 1 1 0;
+      min-width: 0;
       display: flex;
       flex-direction: column;
       gap: 16px;
@@ -145,6 +144,49 @@
       font-weight: 600;
       cursor: pointer;
     }
+    .layout {
+      max-width: 1100px;
+      margin: 16px auto 40px;
+      padding: 0 16px;
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+    }
+    .timeline {
+      order: 2;
+      flex: 0 0 100px;
+      position: sticky;
+      top: 70px;
+      max-height: calc(100vh - 86px);
+      overflow-y: auto;
+      font-size: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 0;
+    }
+    .timeline-item {
+      display: block;
+      width: 100%;
+      border: none;
+      border-radius: 0;
+      background: none;
+      text-align: left;
+      padding: 3px 10px;
+      color: var(--muted);
+    }
+    .timeline-item:hover { color: var(--text); }
+    .timeline-item.active {
+      color: var(--accent);
+      font-weight: 600;
+      border-left: 3px solid var(--accent);
+      padding-left: 7px;
+    }
+    .timeline-year {
+      padding: 8px 10px 2px;
+      font-weight: 700;
+      color: var(--text);
+    }
     .load-more {
       align-self: center;
       padding: 8px 20px;
@@ -191,7 +233,10 @@
       <span id="statusText" class="status">Loading...</span>
     </div>
   </header>
-  <main id="feed"></main>
+  <div class="layout">
+    <main id="feed"></main>
+    <nav id="timeline" class="timeline" aria-label="Timeline"></nav>
+  </div>
   <div id="lightbox" class="lightbox">
     <button id="lbClose" class="lightbox-btn lightbox-close" title="Close">&times;</button>
     <button id="lbPrev" class="lightbox-btn lightbox-prev" title="Previous">&#8249;</button>
@@ -201,6 +246,7 @@
   <script>
     const PAGE_SIZE = 30;
     const userSelect = document.getElementById("userSelect");
+    const timeline = document.getElementById("timeline");
     const searchInput = document.getElementById("searchInput");
     const statusText = document.getElementById("statusText");
     const feed = document.getElementById("feed");
@@ -212,6 +258,7 @@
     let lightboxItems = [];
     let lightboxIndex = 0;
     let searchTimer = null;
+    let selectedMonth = "";
 
     async function loadUsers() {
       const resp = await fetch("/api/users");
@@ -331,6 +378,7 @@
         limit: String(PAGE_SIZE),
       });
       if (userSelect.value) params.set("mid", userSelect.value);
+      if (selectedMonth) params.set("ym", selectedMonth);
       if (searchInput.value.trim()) params.set("q", searchInput.value.trim());
 
       const resp = await fetch(`/api/posts?${params}`);
@@ -339,6 +387,52 @@
       currentOffset += data.posts.length;
       statusText.textContent = `${totalPosts} post(s)`;
       renderPosts(data.posts, append);
+    }
+
+    async function loadTimeline() {
+      const params = new URLSearchParams();
+      if (userSelect.value) params.set("mid", userSelect.value);
+      if (searchInput.value.trim()) params.set("q", searchInput.value.trim());
+      const resp = await fetch(`/api/months?${params}`);
+      const months = await resp.json();
+      if (!months.some((m) => m.month === selectedMonth)) {
+        const now = new Date();
+        const current = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+        selectedMonth = months.some((m) => m.month === current) ? current : (months[0]?.month ?? "");
+      }
+
+      timeline.innerHTML = "";
+      const addItem = (label, value) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "timeline-item" + (value === selectedMonth ? " active" : "");
+        btn.textContent = label;
+        btn.addEventListener("click", () => {
+          selectedMonth = value;
+          for (const el of timeline.querySelectorAll(".timeline-item")) el.classList.remove("active");
+          btn.classList.add("active");
+          fetchPosts(false);
+          window.scrollTo({ top: 0 });
+        });
+        timeline.appendChild(btn);
+      };
+      let lastYear = "";
+      for (const { month, count } of months) {
+        const [year, mm] = month.split("-");
+        if (year !== lastYear) {
+          const label = document.createElement("div");
+          label.className = "timeline-year";
+          label.textContent = year;
+          timeline.appendChild(label);
+          lastYear = year;
+        }
+        addItem(`${mm} (${count})`, month);
+      }
+    }
+
+    async function refresh() {
+      await loadTimeline();
+      await fetchPosts(false);
     }
 
     function openLightbox(items, index) {
@@ -390,15 +484,15 @@
       if (e.key === "ArrowRight") document.getElementById("lbNext").click();
     });
 
-    userSelect.addEventListener("change", () => fetchPosts(false));
+    userSelect.addEventListener("change", refresh);
     searchInput.addEventListener("input", () => {
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => fetchPosts(false), 200);
+      searchTimer = setTimeout(refresh, 200);
     });
 
     (async () => {
       await loadUsers();
-      await fetchPosts(false);
+      await refresh();
     })();
   </script>
 </body>

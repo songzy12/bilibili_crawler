@@ -6,12 +6,15 @@ import json
 import mimetypes
 import os
 import shutil
+import threading
+import time
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from .. import storage_util
 
 _LIVE_EXTENSIONS = (".mp4", ".mov", ".video")
 
+_CACHE_TTL_SECONDS = 60
 _TEMPLATE_PATH = os.path.join(os.path.dirname(__file__), "templates", "browser.html")
 
 
@@ -33,17 +36,25 @@ def _media_url(dynamic_root, filepath):
     return "/media/" + quote(rel_path.replace(os.sep, "/"))
 
 
-def _find_live_photo(picture_filepath):
+def _find_live_photo(picture_filepath, existing):
     for ext in _LIVE_EXTENSIONS:
         candidate = f"{picture_filepath}.live{ext}"
-        if os.path.exists(candidate):
+        if candidate in existing:
             return candidate
     return None
+
+
+def _list_files(directory):
+    files = set()
+    for root, _, names in os.walk(directory):
+        files.update(os.path.join(root, name) for name in names)
+    return files
 
 
 def collect_user_posts(mid, output_dir, author_name=""):
     dynamic_root = os.path.join(output_dir, "dynamic")
     metadata = storage_util.load_metadata(mid, output_dir)
+    existing = _list_files(os.path.join(dynamic_root, str(mid)))
     posts = []
     for dynamic_id, item in metadata.items():
         pub_ts = int(item["upload_timestamp"])
@@ -51,9 +62,9 @@ def collect_user_posts(mid, output_dir, author_name=""):
         for index, picture_url in enumerate(item.get("pictures", [])):
             pic_path = storage_util.build_picture_filepath(
                 mid, picture_url, pub_ts, index, output_dir)
-            if not os.path.exists(pic_path):
+            if pic_path not in existing:
                 continue
-            live_path = _find_live_photo(pic_path)
+            live_path = _find_live_photo(pic_path, existing)
             media.append({
                 "image_url": _media_url(dynamic_root, pic_path),
                 "live_url": _media_url(dynamic_root, live_path) if live_path else None,
@@ -62,7 +73,7 @@ def collect_user_posts(mid, output_dir, author_name=""):
         desc_path = storage_util.build_description_filepath(
             mid, dynamic_id, pub_ts, output_dir)
         description = ""
-        if os.path.exists(desc_path):
+        if desc_path in existing:
             with open(desc_path, encoding="utf-8") as file:
                 description = file.read().strip()
 
@@ -111,6 +122,15 @@ def collect_catalog(output_dir, user_names=None):
 
 def make_handler(output_dir, user_names):
     dynamic_root = os.path.realpath(os.path.join(output_dir, "dynamic"))
+    cache = {"time": 0.0, "catalog": None}
+    cache_lock = threading.Lock()
+
+    def get_catalog():
+        with cache_lock:
+            if cache["catalog"] is None or time.monotonic() - cache["time"] > _CACHE_TTL_SECONDS:
+                cache["catalog"] = collect_catalog(output_dir, user_names)
+                cache["time"] = time.monotonic()
+            return cache["catalog"]
 
     class BrowserHandler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -120,8 +140,11 @@ def make_handler(output_dir, user_names):
                     self._send_bytes(file.read(), "text/html; charset=utf-8")
                 return
             if parsed.path == "/api/users":
-                users, _ = collect_catalog(output_dir, user_names)
+                users, _ = get_catalog()
                 self._send_json(users)
+                return
+            if parsed.path == "/api/months":
+                self._handle_months(parse_qs(parsed.query))
                 return
             if parsed.path == "/api/posts":
                 self._handle_posts(parse_qs(parsed.query))
@@ -131,21 +154,14 @@ def make_handler(output_dir, user_names):
                 return
             self.send_error(HTTPStatus.NOT_FOUND)
 
-        def _handle_posts(self, query):
+        def _filter_posts(self, query, include_month=True):
             mid = query.get("mid", [""])[0].strip()
             search = query.get("q", [""])[0].strip().lower()
-            try:
-                offset = max(0, int(query.get("offset", ["0"])[0]))
-                limit = min(100, max(1, int(query.get("limit", ["30"])[0])))
-            except ValueError:
-                self.send_error(HTTPStatus.BAD_REQUEST)
-                return
+            year_month = query.get("ym", [""])[0].strip()
 
+            _, posts = get_catalog()
             if mid:
-                posts = collect_user_posts(mid, output_dir, user_names.get(mid, ""))
-            else:
-                _, posts = collect_catalog(output_dir, user_names)
-
+                posts = [post for post in posts if post["mid"] == mid]
             if search:
                 posts = [
                     post for post in posts
@@ -154,7 +170,28 @@ def make_handler(output_dir, user_names):
                     or search in post["date"].lower()
                     or search in post["author_name"].lower()
                 ]
+            if include_month and year_month:
+                posts = [post for post in posts if post["date"].startswith(year_month)]
+            return posts
 
+        def _handle_months(self, query):
+            counts = {}
+            for post in self._filter_posts(query, include_month=False):
+                month = post["date"][:7]
+                counts[month] = counts.get(month, 0) + 1
+            self._send_json([
+                {"month": month, "count": counts[month]}
+                for month in sorted(counts, reverse=True)
+            ])
+
+        def _handle_posts(self, query):
+            try:
+                offset = max(0, int(query.get("offset", ["0"])[0]))
+                limit = min(100, max(1, int(query.get("limit", ["30"])[0])))
+            except ValueError:
+                self.send_error(HTTPStatus.BAD_REQUEST)
+                return
+            posts = self._filter_posts(query)
             self._send_json({
                 "total": len(posts),
                 "posts": posts[offset:offset + limit],
@@ -229,7 +266,10 @@ def make_handler(output_dir, user_names):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Browse crawled Bilibili dynamics locally")
+    parser = argparse.ArgumentParser(
+        description="Browse crawled Bilibili dynamics locally",
+        fromfile_prefix_chars="@",
+    )
     parser.add_argument(
         "--output-dir",
         type=os.path.expanduser,
