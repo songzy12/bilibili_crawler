@@ -3,7 +3,7 @@ import os
 import time
 
 from . import crawler
-from . import storage_util
+from .. import storage_util
 
 
 def parse_time_range(value):

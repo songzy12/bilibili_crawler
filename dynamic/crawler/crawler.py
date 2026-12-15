@@ -8,7 +8,7 @@ import requests
 from . import constant
 from . import crawler_util
 from . import dynamic_util
-from . import storage_util
+from .. import storage_util
 
 
 def update_metadata(metadata_dict,

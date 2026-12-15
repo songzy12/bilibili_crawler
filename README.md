@@ -39,13 +39,13 @@ git clone --single-branch --branch output git@github.com:songzy12/bilibili-crawl
 在仓库根目录运行：
 
 ```
-python -m dynamic @config/flags.txt
+python -m dynamic.crawler @config/flags.txt
 ```
 
-也可使用 `./run.sh`。仍可直接传入参数：
+也可使用 `./run_crawler.sh`。仍可直接传入参数：
 
 ```
-python -m dynamic --cookie-file config/cookie.txt --user-ids-file config/user_ids.txt
+python -m dynamic.crawler --cookie-file config/cookie.txt --user-ids-file config/user_ids.txt
 ```
 
 也可通过参数指定其他文件路径。每个用户的数据会分别保存在 `output/dynamic/<MID>/` 下。
@@ -53,7 +53,7 @@ python -m dynamic --cookie-file config/cookie.txt --user-ids-file config/user_id
 可通过 `--output-dir` 指定其他输出目录，例如：
 
 ```
-python -m dynamic --cookie-file config/cookie.txt --user-ids-file config/user_ids.txt --output-dir ~/Data/weibo
+python -m dynamic.crawler --cookie-file config/cookie.txt --user-ids-file config/user_ids.txt --output-dir ~/Data/weibo
 ```
 
 此时数据保存在 `~/Data/weibo/dynamic/<MID>/` 下；不指定时仍使用 `output/`。
@@ -69,3 +69,8 @@ python -m dynamic.browser --output-dir output --port 8000
 ```
 
 也可直接运行 `./run_webapp.sh`。启动后在浏览器访问 `http://127.0.0.1:8000`，支持按用户筛选、按文本/日期/动态 ID 搜索、图片灯箱查看以及实况照片视频播放。可通过 `--user-ids-file` 指定用户备注文件（默认读取 `config/user_ids.txt`）。
+
+### 代码结构
+
+`dynamic/crawler/` 包含爬虫代码，`dynamic/browser/` 包含本地浏览器及其模板；
+两者通过 `dynamic/storage_util.py` 共用数据存储格式和路径。

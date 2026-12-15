@@ -3,7 +3,7 @@ import tempfile
 
 import requests
 from . import constant
-from . import storage_util
+from .. import storage_util
 
 _SESSION = requests.Session()
 _DEFAULT_TIMEOUT_SECS = 30
