@@ -5,13 +5,15 @@ import requests
 from . import constant
 from . import storage_util
 
+_SESSION = requests.Session()
+
 
 def fetch_dynamic_api(api_url, cookie):
     headers = constant.HEADERS_TEMPLATE.copy()
     headers["Cookie"] = cookie
 
     print(f"fetching {api_url}")
-    return requests.get(api_url, headers=headers).json()
+    return _SESSION.get(api_url, headers=headers).json()
 
 
 def fetch_opus_detail(dynamic_id, cookie):
@@ -19,7 +21,7 @@ def fetch_opus_detail(dynamic_id, cookie):
     if cookie:
         headers["Cookie"] = cookie
     print(f"fetching details for dynamic: {dynamic_id}")
-    response = requests.get(
+    response = _SESSION.get(
         constant.OPUS_DETAIL_API_ROOT,
         params={"id": dynamic_id},
         headers=headers,
@@ -36,7 +38,7 @@ def download_live_photo(live_url, filepath, cookie):
         headers["Cookie"] = cookie
     temp_path = None
     try:
-        with requests.get(live_url, headers=headers, stream=True, timeout=30) as response:
+        with _SESSION.get(live_url, headers=headers, stream=True, timeout=30) as response:
             response.raise_for_status()
             with tempfile.NamedTemporaryFile(dir=os.path.dirname(filepath), delete=False) as temp:
                 temp_path = temp.name
@@ -59,4 +61,4 @@ def fetch_picture(picture_url, cookie=None):
     if cookie:
         headers["Cookie"] = cookie
 
-    return requests.get(picture_url, headers=headers).content
+    return _SESSION.get(picture_url, headers=headers).content

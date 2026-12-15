@@ -19,7 +19,21 @@ def build_next_dynamic_api_url(mid, resp):
     return build_dynamic_api_url(mid, resp["data"]["offset"])
 
 
-def parse_metadata(resp):
+def reached_time_range_cutoff(resp, time_range, skip_first=False):
+    if time_range is None:
+        return False
+
+    for index, item in enumerate(resp["data"]["items"]):
+        if skip_first and index == 0:
+            continue
+        author = item.get("modules", {}).get("module_author")
+        pub_ts = author.get("pub_ts") if author is not None else None
+        if pub_ts not in (None, "") and int(pub_ts) < time_range[0]:
+            return True
+    return False
+
+
+def parse_metadata(resp, time_range=None):
     metadata = {}
     skipped_ids = set()
 
@@ -28,10 +42,15 @@ def parse_metadata(resp):
             continue
 
         id_str = item["id_str"]
+        if time_range is not None:
+            pub_ts = int(item["modules"]["module_author"]["pub_ts"])
+            if not time_range[0] <= pub_ts <= time_range[1]:
+                continue
         module_dynamic = item["modules"]["module_dynamic"]
         major = module_dynamic["major"]
         if major is None:
-            print(f"Warning: dynamic {id_str} has no image details; will retry", file=sys.stderr)
+            print(f"Warning: dynamic {id_str} has no image details; will retry",
+                  file=sys.stderr)
             skipped_ids.add(id_str)
             continue
 
@@ -50,15 +69,16 @@ def parse_metadata(resp):
 
 def opus_content(resp):
     if resp.get("code") != 0:
-        raise ValueError(
-            f"Opus API error {resp.get('code')}: {resp.get('message')}")
+        raise ValueError(f"Opus API error {resp.get('code')}: {resp.get('message')}")
     try:
         modules = resp["data"]["item"]["modules"]
-        content_modules = [module["module_content"] for module in modules
-                           if module["module_type"] == "MODULE_TYPE_CONTENT"]
+        content_modules = [
+            module["module_content"]
+            for module in modules
+            if module["module_type"] == "MODULE_TYPE_CONTENT"
+        ]
         if len(content_modules) != 1 or content_modules[0] is None:
-            raise ValueError(
-                "Opus response does not contain one content module")
+            raise ValueError("Opus response does not contain one content module")
         return content_modules[0]["paragraphs"]
     except (KeyError, TypeError) as exc:
         raise ValueError(f"Malformed opus detail response: {exc}") from exc
@@ -72,13 +92,11 @@ def parse_opus_description(resp):
             if paragraph_type in (2, 6):
                 continue
             if paragraph_type != 1:
-                raise ValueError(
-                    f"Unsupported opus paragraph type: {paragraph_type}")
+                raise ValueError(f"Unsupported opus paragraph type: {paragraph_type}")
             words = []
             for node in paragraph["text"]["nodes"]:
                 if node["type"] != "TEXT_NODE_TYPE_WORD":
-                    raise ValueError(
-                        f"Unsupported opus text node type: {node['type']}")
+                    raise ValueError(f"Unsupported opus text node type: {node['type']}")
                 words.append(node["word"]["words"])
             paragraphs.append("".join(words))
         return "\n".join(paragraphs)
