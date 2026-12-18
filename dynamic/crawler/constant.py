@@ -6,7 +6,7 @@ VIDEO_PLAYURL_API_ROOT = "https://api.bilibili.com/x/player/playurl"
 VIDEO_QUALITY = 64  # 720p; single MP4 with audio
 
 SLEEP_INTERVAL_AFTER_API_CALL_SECS = 3
-SLEEP_INTERVAL_AFTER_PICTURE_DOWNLOAD_SECS = 5
+SLEEP_INTERVAL_AFTER_PICTURE_DOWNLOAD_SECS = 30
 
 HEADERS_TEMPLATE = {
     "User-Agent": "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/110.0",
