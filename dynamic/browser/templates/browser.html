@@ -230,7 +230,9 @@
       <h1>Dynamic Browser</h1>
       <select id="userSelect"></select>
       <input id="searchInput" type="search" placeholder="Search text, ID, or date (YYYY-MM-DD)...">
+      <button id="refreshCatalog" type="button">Refresh catalog</button>
       <span id="statusText" class="status">Loading...</span>
+      <span id="catalogStatus" class="status" role="status">Loading catalog...</span>
     </div>
   </header>
   <div class="layout">
@@ -249,6 +251,8 @@
     const timeline = document.getElementById("timeline");
     const searchInput = document.getElementById("searchInput");
     const statusText = document.getElementById("statusText");
+    const catalogStatus = document.getElementById("catalogStatus");
+    const refreshCatalog = document.getElementById("refreshCatalog");
     const feed = document.getElementById("feed");
     const lightbox = document.getElementById("lightbox");
     const lbContent = document.getElementById("lbContent");
@@ -259,10 +263,17 @@
     let lightboxIndex = 0;
     let searchTimer = null;
     let selectedMonth = "";
+    let catalogRevision = null;
+
+    function showError(error) {
+      catalogStatus.textContent = error.message;
+    }
 
     async function loadUsers() {
       const resp = await fetch("/api/users");
+      if (!resp.ok) throw new Error(`Could not load users (${resp.status})`);
       const users = await resp.json();
+      const selectedUser = userSelect.value;
       userSelect.innerHTML = "";
       const allOpt = document.createElement("option");
       allOpt.value = "";
@@ -274,6 +285,7 @@
         opt.textContent = user.name ? `${user.name} (${user.mid}) - ${user.post_count}` : `${user.mid} - ${user.post_count}`;
         userSelect.appendChild(opt);
       }
+      userSelect.value = users.some((user) => user.mid === selectedUser) ? selectedUser : "";
     }
 
     function createMediaElement(mediaItem, allMedia, index) {
@@ -366,7 +378,7 @@
         const btn = document.createElement("button");
         btn.className = "primary load-more";
         btn.textContent = `Load more (${currentOffset} / ${totalPosts})`;
-        btn.addEventListener("click", () => fetchPosts(true));
+        btn.addEventListener("click", () => fetchPosts(true).catch(showError));
         feed.appendChild(btn);
       }
     }
@@ -382,6 +394,7 @@
       if (searchInput.value.trim()) params.set("q", searchInput.value.trim());
 
       const resp = await fetch(`/api/posts?${params}`);
+      if (!resp.ok) throw new Error(`Could not load posts (${resp.status})`);
       const data = await resp.json();
       totalPosts = data.total;
       currentOffset += data.posts.length;
@@ -394,6 +407,7 @@
       if (userSelect.value) params.set("mid", userSelect.value);
       if (searchInput.value.trim()) params.set("q", searchInput.value.trim());
       const resp = await fetch(`/api/months?${params}`);
+      if (!resp.ok) throw new Error(`Could not load timeline (${resp.status})`);
       const months = await resp.json();
       if (!months.some((m) => m.month === selectedMonth)) {
         const now = new Date();
@@ -411,7 +425,7 @@
           selectedMonth = value;
           for (const el of timeline.querySelectorAll(".timeline-item")) el.classList.remove("active");
           btn.classList.add("active");
-          fetchPosts(false);
+          fetchPosts(false).catch(showError);
           window.scrollTo({ top: 0 });
         });
         timeline.appendChild(btn);
@@ -484,16 +498,48 @@
       if (e.key === "ArrowRight") document.getElementById("lbNext").click();
     });
 
-    userSelect.addEventListener("change", refresh);
+    userSelect.addEventListener("change", () => refresh().catch(showError));
     searchInput.addEventListener("input", () => {
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(refresh, 200);
+      searchTimer = setTimeout(() => refresh().catch(showError), 200);
     });
 
-    (async () => {
-      await loadUsers();
-      await refresh();
-    })();
+    refreshCatalog.addEventListener("click", async () => {
+      try {
+        const resp = await fetch("/api/catalog/refresh", { method: "POST" });
+        if (!resp.ok) throw new Error(`Refresh failed (${resp.status})`);
+        catalogStatus.textContent = "Refreshing catalog...";
+      } catch (error) {
+        catalogStatus.textContent = error.message;
+      }
+    });
+
+    async function pollCatalog() {
+      try {
+        const resp = await fetch("/api/catalog/status");
+        if (!resp.ok) throw new Error(`Catalog status failed (${resp.status})`);
+        const status = await resp.json();
+        const updated = status.updated_at
+          ? `Updated ${new Date(status.updated_at * 1000).toLocaleString()}`
+          : "Catalog not ready";
+        catalogStatus.textContent = [
+          updated,
+          status.refreshing ? "refreshing..." : "",
+          status.error || "",
+        ].filter(Boolean).join(" · ");
+        if (status.ready && status.revision !== catalogRevision) {
+          await loadUsers();
+          await refresh();
+          catalogRevision = status.revision;
+        }
+      } catch (error) {
+        catalogStatus.textContent = error.message;
+      } finally {
+        setTimeout(pollCatalog, 2000);
+      }
+    }
+
+    pollCatalog();
   </script>
 </body>
 </html>

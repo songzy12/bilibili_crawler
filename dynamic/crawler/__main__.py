@@ -102,6 +102,8 @@ def main():
         crawler.download_pictures(mid, filtered_metadata, cookie, args.output_dir,
                                  args.download_videos)
 
+    storage_util.notify_browser(args.output_dir)
+
 
 if __name__ == "__main__":
     main()

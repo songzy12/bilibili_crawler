@@ -6,6 +6,14 @@ from urllib.parse import urlsplit
 DEFAULT_OUTPUT_DIR = "output"
 URLS_FILENAME = "picture_urls.json"
 PENDING_FILENAME = "pending_dynamic_ids.json"
+BROWSER_REFRESH_FILENAME = ".browser_refresh"
+
+
+def notify_browser(output_dir):
+    os.makedirs(output_dir, exist_ok=True)
+    filepath = os.path.join(output_dir, BROWSER_REFRESH_FILENAME)
+    with open(filepath, "a", encoding="utf-8"):
+        os.utime(filepath, None)
 
 
 def get_metadata_filepath(mid, output_dir=DEFAULT_OUTPUT_DIR):

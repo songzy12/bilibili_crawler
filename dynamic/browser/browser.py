@@ -1,20 +1,17 @@
 import argparse
-from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
 import os
 import shutil
-import threading
-import time
-from urllib.parse import parse_qs, quote, unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from .. import storage_util
+from .catalog import CatalogCache
+from .catalog import collect_catalog as collect_catalog
+from .catalog import collect_user_posts as collect_user_posts
 
-_LIVE_EXTENSIONS = (".mp4", ".mov", ".video")
-
-_CACHE_TTL_SECONDS = 60
 _TEMPLATE_PATH = os.path.join(os.path.dirname(__file__), "templates", "browser.html")
 
 
@@ -31,115 +28,9 @@ def load_user_names(user_ids_file):
     return names
 
 
-def _media_url(dynamic_root, filepath):
-    rel_path = os.path.relpath(filepath, dynamic_root)
-    return "/media/" + quote(rel_path.replace(os.sep, "/"))
-
-
-def _find_live_photo(picture_filepath, existing):
-    for ext in _LIVE_EXTENSIONS:
-        candidate = f"{picture_filepath}.live{ext}"
-        if candidate in existing:
-            return candidate
-    return None
-
-
-def _list_files(directory):
-    files = set()
-    for root, _, names in os.walk(directory):
-        files.update(os.path.join(root, name) for name in names)
-    return files
-
-
-def collect_user_posts(mid, output_dir, author_name=""):
-    dynamic_root = os.path.join(output_dir, "dynamic")
-    metadata = storage_util.load_metadata(mid, output_dir)
-    existing = _list_files(os.path.join(dynamic_root, str(mid)))
-    posts = []
-    for dynamic_id, item in metadata.items():
-        pub_ts = int(item["upload_timestamp"])
-        media = []
-        for index, picture_url in enumerate(item.get("pictures", [])):
-            pic_path = storage_util.build_picture_filepath(
-                mid, picture_url, pub_ts, index, output_dir)
-            if pic_path not in existing:
-                continue
-            live_path = _find_live_photo(pic_path, existing)
-            media.append({
-                "image_url": _media_url(dynamic_root, pic_path),
-                "live_url": _media_url(dynamic_root, live_path) if live_path else None,
-                "is_video": False,
-            })
-
-        video = item.get("video")
-        if video and media:
-            video_path = storage_util.build_video_filepath(
-                mid, dynamic_id, video["bvid"], pub_ts, output_dir)
-            if video_path in existing:
-                media[0]["live_url"] = _media_url(dynamic_root, video_path)
-                media[0]["is_video"] = True
-
-        desc_path = storage_util.build_description_filepath(
-            mid, dynamic_id, pub_ts, output_dir)
-        description = ""
-        if desc_path in existing:
-            with open(desc_path, encoding="utf-8") as file:
-                description = file.read().strip()
-
-        if not media and not description:
-            continue
-
-        posts.append({
-            "mid": str(mid),
-            "author_name": author_name,
-            "dynamic_id": str(dynamic_id),
-            "t_url": item.get("t_url", f"https://t.bilibili.com/{dynamic_id}"),
-            "timestamp": pub_ts,
-            "date": datetime.fromtimestamp(pub_ts).strftime("%Y-%m-%d %H:%M:%S"),
-            "description": description,
-            "media": media,
-        })
-
-    posts.sort(key=lambda post: (post["timestamp"], post["dynamic_id"]), reverse=True)
-    return posts
-
-
-def collect_catalog(output_dir, user_names=None):
-    user_names = user_names or {}
-    dynamic_root = os.path.join(output_dir, "dynamic")
-    users = []
-    all_posts = []
-    if not os.path.isdir(dynamic_root):
-        return users, all_posts
-
-    for entry in sorted(os.listdir(dynamic_root)):
-        if not entry.isascii() or not entry.isdecimal():
-            continue
-        user_dir = os.path.join(dynamic_root, entry)
-        if not os.path.isdir(user_dir):
-            continue
-        name = user_names.get(entry, "")
-        posts = collect_user_posts(entry, output_dir, name)
-        if not posts:
-            continue
-        users.append({"mid": entry, "name": name, "post_count": len(posts)})
-        all_posts.extend(posts)
-
-    all_posts.sort(key=lambda post: (post["timestamp"], post["dynamic_id"]), reverse=True)
-    return users, all_posts
-
-
 def make_handler(output_dir, user_names):
     dynamic_root = os.path.realpath(os.path.join(output_dir, "dynamic"))
-    cache = {"time": 0.0, "catalog": None}
-    cache_lock = threading.Lock()
-
-    def get_catalog():
-        with cache_lock:
-            if cache["catalog"] is None or time.monotonic() - cache["time"] > _CACHE_TTL_SECONDS:
-                cache["catalog"] = collect_catalog(output_dir, user_names)
-                cache["time"] = time.monotonic()
-            return cache["catalog"]
+    cache = CatalogCache(output_dir, user_names)
 
     class BrowserHandler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -148,8 +39,15 @@ def make_handler(output_dir, user_names):
                 with open(_TEMPLATE_PATH, "rb") as file:
                     self._send_bytes(file.read(), "text/html; charset=utf-8")
                 return
+            if parsed.path == "/api/catalog/status":
+                self._send_json(cache.status())
+                return
             if parsed.path == "/api/users":
-                users, _ = get_catalog()
+                catalog = cache.get()
+                if catalog is None:
+                    self.send_error(HTTPStatus.SERVICE_UNAVAILABLE, "Catalog is not ready")
+                    return
+                users, _ = catalog
                 self._send_json(users)
                 return
             if parsed.path == "/api/months":
@@ -163,12 +61,22 @@ def make_handler(output_dir, user_names):
                 return
             self.send_error(HTTPStatus.NOT_FOUND)
 
+        def do_POST(self):
+            if urlsplit(self.path).path == "/api/catalog/refresh":
+                cache.request_refresh()
+                self._send_json(cache.status())
+                return
+            self.send_error(HTTPStatus.NOT_FOUND)
+
         def _filter_posts(self, query, include_month=True):
             mid = query.get("mid", [""])[0].strip()
             search = query.get("q", [""])[0].strip().lower()
             year_month = query.get("ym", [""])[0].strip()
 
-            _, posts = get_catalog()
+            catalog = cache.get()
+            if catalog is None:
+                return None
+            _, posts = catalog
             if mid:
                 posts = [post for post in posts if post["mid"] == mid]
             if search:
@@ -185,7 +93,11 @@ def make_handler(output_dir, user_names):
 
         def _handle_months(self, query):
             counts = {}
-            for post in self._filter_posts(query, include_month=False):
+            posts = self._filter_posts(query, include_month=False)
+            if posts is None:
+                self.send_error(HTTPStatus.SERVICE_UNAVAILABLE, "Catalog is not ready")
+                return
+            for post in posts:
                 month = post["date"][:7]
                 counts[month] = counts.get(month, 0) + 1
             self._send_json([
@@ -201,6 +113,9 @@ def make_handler(output_dir, user_names):
                 self.send_error(HTTPStatus.BAD_REQUEST)
                 return
             posts = self._filter_posts(query)
+            if posts is None:
+                self.send_error(HTTPStatus.SERVICE_UNAVAILABLE, "Catalog is not ready")
+                return
             self._send_json({
                 "total": len(posts),
                 "posts": posts[offset:offset + limit],
@@ -271,6 +186,7 @@ def make_handler(output_dir, user_names):
         def log_message(self, format, *args):
             return
 
+    BrowserHandler.catalog_cache = cache
     return BrowserHandler
 
 
@@ -313,6 +229,7 @@ def main():
         pass
     finally:
         server.server_close()
+        handler.catalog_cache.close()
 
 
 if __name__ == "__main__":
