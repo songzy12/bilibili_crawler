@@ -5,8 +5,18 @@ VIDEO_VIEW_API_ROOT = "https://api.bilibili.com/x/web-interface/view"
 VIDEO_PLAYURL_API_ROOT = "https://api.bilibili.com/x/player/playurl"
 VIDEO_QUALITY = 64  # 720p; single MP4 with audio
 
+# Pacing for API requests and picture/media downloads, respectively.
 SLEEP_INTERVAL_AFTER_API_CALL_SECS = 3
-SLEEP_INTERVAL_AFTER_PICTURE_DOWNLOAD_SECS = 30
+SLEEP_INTERVAL_AFTER_PICTURE_DOWNLOAD_SECS = 5
+
+# Total attempts per picture, including the initial request.
+PICTURE_DOWNLOAD_MAX_ATTEMPTS = 3
+# Initial retry delay; doubles after each failed attempt.
+PICTURE_RETRY_BACKOFF_SECS = 2
+# Minimum retry delay for HTTP 429; a longer Retry-After takes precedence.
+PICTURE_RATE_LIMIT_RETRY_SECS = 60
+# Skip the retry if its calculated delay exceeds this limit.
+PICTURE_MAX_RETRY_DELAY_SECS = 300
 
 HEADERS_TEMPLATE = {
     "User-Agent": "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/110.0",

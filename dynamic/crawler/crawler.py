@@ -1,7 +1,9 @@
 import os
 import sys
 import time
-from urllib.parse import urlsplit
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
@@ -87,6 +89,71 @@ def download_picture(mid,
     storage_util.dump_picture(picture_content, filepath)
 
 
+def _picture_retry_delay(exc, attempt):
+    response = exc.response
+    status = response.status_code if response is not None else None
+    transient = (isinstance(exc, (requests.ConnectionError, requests.Timeout,
+                                  requests.exceptions.ChunkedEncodingError)) or
+                 status in (408, 429) or (status is not None and 500 <= status < 600))
+    if not transient:
+        return None
+
+    delay = constant.PICTURE_RETRY_BACKOFF_SECS * 2 ** (attempt - 1)
+    if status == 429:
+        delay = max(delay, constant.PICTURE_RATE_LIMIT_RETRY_SECS)
+        retry_after = response.headers.get("Retry-After")
+        if retry_after:
+            if retry_after.isascii() and retry_after.isdecimal():
+                seconds = retry_after.lstrip("0") or "0"
+                if len(seconds) > 6:
+                    return None
+                delay = max(delay, int(seconds))
+            else:
+                try:
+                    retry_time = parsedate_to_datetime(retry_after)
+                    if retry_time.tzinfo is None:
+                        retry_time = retry_time.replace(tzinfo=timezone.utc)
+                    delay = max(delay, (retry_time - datetime.now(timezone.utc)).total_seconds())
+                except (TypeError, ValueError, OverflowError):
+                    pass
+    return delay if delay <= constant.PICTURE_MAX_RETRY_DELAY_SECS else None
+
+
+def _download_picture_with_retry(mid, dynamic_id, picture_url, pub_ts, index, cookie,
+                                 output_dir):
+    for attempt in range(1, constant.PICTURE_DOWNLOAD_MAX_ATTEMPTS + 1):
+        try:
+            download_picture(mid, picture_url, pub_ts, index, cookie, output_dir)
+            return True
+        except requests.RequestException as exc:
+            response = exc.response
+            status = response.status_code if response is not None else None
+            if status in (401, 403):
+                raise
+            delay = _picture_retry_delay(exc, attempt)
+            if attempt < constant.PICTURE_DOWNLOAD_MAX_ATTEMPTS and delay is not None:
+                print(f"Warning: picture {index} for dynamic {dynamic_id} failed "
+                      f"({type(exc).__name__}); retrying in {delay:g}s", file=sys.stderr)
+                time.sleep(delay)
+                continue
+
+            parts = urlsplit(picture_url)
+            safe_url = urlunsplit((parts.scheme, parts.netloc.rsplit("@", 1)[-1],
+                                   parts.path, "", ""))
+            error = type(exc).__name__
+            if status is not None:
+                error += f" (HTTP {status})"
+            storage_util.append_picture_failure(mid, {
+                "dynamic_id": str(dynamic_id),
+                "picture_index": index,
+                "picture_url": safe_url,
+                "error": error,
+            }, output_dir)
+            print(f"Warning: could not download picture {index} for dynamic "
+                  f"{dynamic_id}: {error}", file=sys.stderr)
+            return False
+
+
 def download_live_photos(mid, dynamic_id, item, response, cookie, output_dir):
     live_photos = dynamic_util.parse_opus_live_photos(response)
     if str(response["data"]["item"]["id_str"]) != str(dynamic_id):
@@ -167,11 +234,14 @@ def download_pictures(mid,
                       cookie,
                       output_dir=storage_util.DEFAULT_OUTPUT_DIR,
                       download_videos=False):
+    failed_pictures = 0
     for dynamic_id, item in metadata_dict.items():
         pub_ts = item["upload_timestamp"]
         if "video" in item:
             for index, picture_url in enumerate(item["pictures"]):
-                download_picture(mid, picture_url, pub_ts, index, cookie, output_dir)
+                if not _download_picture_with_retry(mid, dynamic_id, picture_url, pub_ts,
+                                                    index, cookie, output_dir):
+                    failed_pictures += 1
             if download_videos:
                 download_video(mid, dynamic_id, item, cookie, output_dir)
             continue
@@ -214,4 +284,10 @@ def download_pictures(mid,
                         storage_util.dump_description("", checked_filepath)
 
         for index, picture_url in enumerate(item["pictures"]):
-            download_picture(mid, picture_url, pub_ts, index, cookie, output_dir)
+            if not _download_picture_with_retry(mid, dynamic_id, picture_url, pub_ts,
+                                                index, cookie, output_dir):
+                failed_pictures += 1
+    if failed_pictures:
+        print(f"Warning: {failed_pictures} picture download(s) failed for user {mid}; "
+              f"details appended to {storage_util.PICTURE_FAILURES_FILENAME}",
+              file=sys.stderr)

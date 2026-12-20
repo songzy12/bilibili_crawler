@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 DEFAULT_OUTPUT_DIR = "output"
 URLS_FILENAME = "picture_urls.json"
 PENDING_FILENAME = "pending_dynamic_ids.json"
+PICTURE_FAILURES_FILENAME = "picture_failures.jsonl"
 BROWSER_REFRESH_FILENAME = ".browser_refresh"
 
 
@@ -58,6 +59,13 @@ def dump_pending_ids(mid, pending_ids, output_dir=DEFAULT_OUTPUT_DIR):
     make_parent_dirs_if_not_exist(filepath)
     with open(filepath, mode="w", encoding="utf-8") as f:
         json.dump(sorted(pending_ids), f, ensure_ascii=False, indent=4)
+
+
+def append_picture_failure(mid, failure, output_dir=DEFAULT_OUTPUT_DIR):
+    filepath = os.path.join(output_dir, "dynamic", str(mid), PICTURE_FAILURES_FILENAME)
+    make_parent_dirs_if_not_exist(filepath)
+    with open(filepath, mode="a", encoding="utf-8") as f:
+        f.write(json.dumps(failure, ensure_ascii=False) + "\n")
 
 
 def build_picture_filepath(mid, url, pub_ts, index, output_dir=DEFAULT_OUTPUT_DIR):

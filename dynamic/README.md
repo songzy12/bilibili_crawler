@@ -9,6 +9,17 @@ retried on the next run. Previously saved descriptions in metadata are migrated
 to these text files. Unsupported text-node or paragraph types are reported
 rather than saved as incomplete descriptions.
 
+Picture downloads retry transient network failures and temporary HTTP errors up
+to three attempts, with backoff. HTTP 429 retries wait at least one minute and
+respect `Retry-After` up to five minutes; longer delays are recorded as
+failures instead. This delay applies to that picture's retries, not other
+requests. Other unsuccessful picture requests are skipped and appended
+to `dynamic/<MID>/picture_failures.jsonl`, with a warning and per-user summary.
+The history contains the dynamic ID, picture index, URL without credentials or
+query parameters, and error type/status; it is not cleared after a later success.
+Missing pictures are retried on later runs when their dynamics are in the selected
+time range. HTTP 401/403 and filesystem errors still stop the crawl.
+
 For live photos, the associated motion video is saved beside its still image,
 with `.live.mp4` or `.live.mov` appended to the picture filename (or `.live.video`
 when the URL has another extension). The files are separate, not a packaged
