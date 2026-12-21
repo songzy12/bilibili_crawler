@@ -171,6 +171,7 @@ def parse_video_cid(resp):
 
 def parse_video_urls(resp):
     if resp.get("code") != 0:
+        # 87008 indicates a charging-exclusive video (充电专属).
         raise ValueError(f"Video playurl API error {resp.get('code')}: {resp.get('message')}")
     try:
         durl = resp["data"]["durl"]

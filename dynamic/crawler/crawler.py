@@ -225,7 +225,9 @@ def download_video(mid, dynamic_id, item, cookie, output_dir):
         finally:
             time.sleep(constant.SLEEP_INTERVAL_AFTER_PICTURE_DOWNLOAD_SECS)
     except (requests.RequestException, ValueError) as exc:
-        print(f"Warning: could not download video for dynamic {dynamic_id}: {exc}",
+        print(f"Warning: could not download video for dynamic {dynamic_id}: {exc}\n"
+              f"Dynamic: https://t.bilibili.com/{dynamic_id}\n"
+              f"Video: https://www.bilibili.com/video/{video['bvid']}",
               file=sys.stderr)
 
 
