@@ -180,7 +180,8 @@ def download_live_photos(mid, dynamic_id, item, response, cookie, output_dir):
                 time.sleep(constant.SLEEP_INTERVAL_AFTER_PICTURE_DOWNLOAD_SECS)
 
 
-def download_video(mid, dynamic_id, item, cookie, output_dir):
+def download_video(mid, dynamic_id, item, cookie, output_dir, replace_existing=False,
+                   video_quality=constant.VIDEO_QUALITY):
     video = item["video"]
     pub_ts = item["upload_timestamp"]
     description_filepath = storage_util.build_description_filepath(
@@ -191,21 +192,44 @@ def download_video(mid, dynamic_id, item, cookie, output_dir):
 
     filepath = storage_util.build_video_filepath(mid, dynamic_id, video["bvid"], pub_ts,
                                                  output_dir)
-    if os.path.exists(filepath):
+    existing_video = os.path.exists(filepath)
+    if existing_video and not replace_existing:
         print(f"skipped: {video['bvid']} {filepath}")
         return
+    quality_label = next((name for name, value in constant.VIDEO_QUALITIES.items()
+                          if value == video_quality), str(video_quality))
     try:
         try:
             cid = dynamic_util.parse_video_cid(
                 crawler_util.fetch_video_cid(video["bvid"], cookie))
             time.sleep(constant.SLEEP_INTERVAL_AFTER_API_CALL_SECS)
-            video_urls = dynamic_util.parse_video_urls(
-                crawler_util.fetch_video_playurl(video["bvid"], cid, cookie))
+            response = crawler_util.fetch_video_playurl(
+                video["bvid"], cid, cookie, quality=video_quality)
+            video_urls = dynamic_util.parse_video_urls(response)
+            quality = response["data"].get("quality")
+            streams = None
+            if type(quality) is not int or quality < video_quality:
+                time.sleep(constant.SLEEP_INTERVAL_AFTER_API_CALL_SECS)
+                dash_response = crawler_util.fetch_video_playurl(
+                    video["bvid"], cid, cookie, dash=True, quality=video_quality)
+                streams = dynamic_util.parse_dash_video_streams(dash_response, video_quality)
+                if streams is None and existing_video and replace_existing:
+                    raise ValueError(
+                        f"Requested {quality_label} but combined stream quality was {quality!r} "
+                        f"and DASH has no {quality_label} stream; "
+                        "keeping existing video"
+                    )
+                if streams is None:
+                    print(f"Warning: {quality_label} unavailable for dynamic {dynamic_id}; "
+                          f"using combined stream quality {quality!r}", file=sys.stderr)
         finally:
             time.sleep(constant.SLEEP_INTERVAL_AFTER_API_CALL_SECS)
         print(f"crawling video: {video['bvid']} -> storing at: {filepath}")
         last_exc = None
         try:
+            if streams is not None:
+                crawler_util.download_video_streams(*streams, filepath, cookie)
+                return
             for index, video_url in enumerate(video_urls):
                 try:
                     crawler_util.download_file(
@@ -235,7 +259,9 @@ def download_pictures(mid,
                       metadata_dict,
                       cookie,
                       output_dir=storage_util.DEFAULT_OUTPUT_DIR,
-                      download_videos=False):
+                      download_videos=False,
+                      replace_videos=False,
+                      video_quality=constant.VIDEO_QUALITY):
     failed_pictures = 0
     for dynamic_id, item in metadata_dict.items():
         pub_ts = item["upload_timestamp"]
@@ -245,7 +271,8 @@ def download_pictures(mid,
                                                     index, cookie, output_dir):
                     failed_pictures += 1
             if download_videos:
-                download_video(mid, dynamic_id, item, cookie, output_dir)
+                download_video(mid, dynamic_id, item, cookie,
+                               output_dir, replace_videos, video_quality)
             continue
         description_filepath = storage_util.build_description_filepath(
             mid, dynamic_id, pub_ts, output_dir)

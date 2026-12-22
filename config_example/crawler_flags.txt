@@ -3,3 +3,4 @@
 --output-dir=output
 --time-range=1m
 --download-videos
+--video-quality=720p

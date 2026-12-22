@@ -59,6 +59,8 @@ python -m dynamic.crawler --cookie-file config/cookie.txt --user-ids-file config
 
 如果动态的图片详情暂不可用，程序会在标准错误输出中提示动态 ID，并将其记录在该用户目录的 `pending_dynamic_ids.json` 中。后续运行会在选定范围内重新查找这些动态；未找到的记录仍会保留并提示。
 
+视频下载默认请求 720p；可用 `--video-quality=720p` 或 `--video-quality=1080p` 选择画质。若合并音视频流不支持所选画质，会尝试 DASH 分离流，需要在 `PATH` 中安装 `ffmpeg` 进行无损合并。已有视频默认跳过。如需一次性替换已有视频，可在爬虫参数中同时使用 `--download-videos --replace-videos`。仅当 Bilibili 返回所选或更高画质且下载、合并成功时才替换原文件；程序不会检查已有视频的画质，选择 720p 可能覆盖已有的 1080p 视频。`--time-range` 范围以外的视频不会处理。普通新下载仍可能因账号或视频限制获得较低画质。
+
 ### 本地浏览已爬取数据
 
 ```

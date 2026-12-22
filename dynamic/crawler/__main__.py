@@ -3,6 +3,7 @@ import os
 import time
 
 from . import crawler
+from . import constant
 from .. import storage_util
 
 
@@ -67,9 +68,22 @@ def main():
     parser.add_argument(
         "--download-videos",
         action="store_true",
-        help="Also crawl video dynamics (DYNAMIC_TYPE_AV) as 720p MP4 files",
+        help="Also crawl video dynamics (DYNAMIC_TYPE_AV) as MP4 files",
+    )
+    parser.add_argument(
+        "--video-quality",
+        choices=tuple(constant.VIDEO_QUALITIES),
+        default=constant.DEFAULT_VIDEO_QUALITY,
+        help="Requested video quality (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--replace-videos",
+        action="store_true",
+        help="Replace existing videos when the requested quality is available (requires --download-videos)",
     )
     args = parser.parse_args()
+    if args.replace_videos and not args.download_videos:
+        parser.error("--replace-videos requires --download-videos")
 
     time_range = None
     if args.time_range is not None:
@@ -100,7 +114,8 @@ def main():
                 if time_range[0] <= int(item["upload_timestamp"]) <= time_range[1]
             }
         crawler.download_pictures(mid, filtered_metadata, cookie, args.output_dir,
-                                 args.download_videos)
+                                 args.download_videos, args.replace_videos,
+                                 constant.VIDEO_QUALITIES[args.video_quality])
 
     storage_util.notify_browser(args.output_dir)
 

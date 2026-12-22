@@ -1,4 +1,7 @@
 import os
+import shutil
+import subprocess
+import sys
 import tempfile
 
 import requests
@@ -53,10 +56,11 @@ def fetch_video_cid(bvid, cookie):
     return response.json()
 
 
-def fetch_video_playurl(bvid, cid, cookie):
+def fetch_video_playurl(bvid, cid, cookie, dash=False, quality=constant.VIDEO_QUALITY):
     response = _SESSION.get(
         constant.VIDEO_PLAYURL_API_ROOT,
-        params={"bvid": bvid, "cid": cid, "qn": constant.VIDEO_QUALITY, "fnval": 0},
+        params={"bvid": bvid, "cid": cid, "qn": quality,
+                "fnval": 16 if dash else 0},
         headers=_build_headers(cookie),
         timeout=_DEFAULT_TIMEOUT_SECS,
     )
@@ -90,6 +94,38 @@ def download_file(url, filepath, cookie, empty_message="Empty response"):
     finally:
         if temp_path and os.path.exists(temp_path):
             os.unlink(temp_path)
+
+
+def download_video_streams(video_urls, audio_urls, filepath, cookie):
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        raise FileNotFoundError("FFmpeg is required for DASH downloads; install ffmpeg")
+
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(filepath)) as directory:
+        video_path = os.path.join(directory, "video.mp4")
+        audio_path = os.path.join(directory, "audio.m4a")
+        output_path = os.path.join(directory, "combined.mp4")
+        for urls, path in ((video_urls, video_path), (audio_urls, audio_path)):
+            for index, url in enumerate(urls):
+                try:
+                    download_file(url, path, cookie, "Empty DASH stream response")
+                    break
+                except requests.RequestException:
+                    if index + 1 == len(urls):
+                        raise
+                    print("Warning: DASH stream download failed; trying backup URL",
+                          file=sys.stderr)
+        result = subprocess.run(
+            [ffmpeg, "-nostdin", "-v", "error", "-y",
+             "-i", video_path, "-i", audio_path, "-map", "0:v:0", "-map", "1:a:0",
+             "-c", "copy", "-movflags", "+faststart", output_path],
+            capture_output=True, text=True, check=False,
+        )
+        if result.returncode:
+            raise ValueError(f"FFmpeg could not combine DASH streams: {result.stderr.strip()}")
+        if not os.path.isfile(output_path) or os.path.getsize(output_path) == 0:
+            raise ValueError("FFmpeg produced an empty DASH output")
+        os.replace(output_path, filepath)
 
 
 def fetch_picture(picture_url, cookie):

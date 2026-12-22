@@ -1,8 +1,7 @@
-/config/cookie.txt
-/config/user_ids.txt
-/config/crawler_flags.txt
-/config/webapp_flags.txt
-
 __pycache__/
 
+config/
+
 output/
+
+tests/
