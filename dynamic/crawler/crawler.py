@@ -210,7 +210,8 @@ def download_video(mid, dynamic_id, item, cookie, output_dir,
                 streams = dynamic_util.parse_dash_video_streams(dash_response, video_quality)
                 if streams is None:
                     print(f"Warning: {quality_label} unavailable for dynamic {dynamic_id}; "
-                          f"using combined stream quality {quality!r}", file=sys.stderr)
+                          f"using combined stream quality {quality!r}\n"
+                          f"Dynamic: https://t.bilibili.com/{dynamic_id}", file=sys.stderr)
         finally:
             time.sleep(constant.SLEEP_INTERVAL_AFTER_API_CALL_SECS)
         print(f"crawling video: {video['bvid']} -> storing at: {filepath}")
