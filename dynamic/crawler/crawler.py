@@ -176,7 +176,7 @@ def download_live_photos(mid, dynamic_id, item, response, cookie, output_dir):
                 time.sleep(constant.SLEEP_INTERVAL_AFTER_PICTURE_DOWNLOAD_SECS)
 
 
-def download_video(mid, dynamic_id, item, cookie, output_dir, replace_existing=False,
+def download_video(mid, dynamic_id, item, cookie, output_dir,
                    video_quality=constant.VIDEO_QUALITY):
     video = item["video"]
     pub_ts = item["upload_timestamp"]
@@ -188,8 +188,7 @@ def download_video(mid, dynamic_id, item, cookie, output_dir, replace_existing=F
 
     filepath = storage_util.build_video_filepath(mid, dynamic_id, video["bvid"], pub_ts,
                                                  output_dir)
-    existing_video = os.path.exists(filepath)
-    if existing_video and not replace_existing:
+    if os.path.exists(filepath):
         print(f"skipped: {video['bvid']} {filepath}")
         return
     quality_label = next((name for name, value in constant.VIDEO_QUALITIES.items()
@@ -209,12 +208,6 @@ def download_video(mid, dynamic_id, item, cookie, output_dir, replace_existing=F
                 dash_response = crawler_util.fetch_video_playurl(
                     video["bvid"], cid, cookie, dash=True, quality=video_quality)
                 streams = dynamic_util.parse_dash_video_streams(dash_response, video_quality)
-                if streams is None and existing_video and replace_existing:
-                    raise ValueError(
-                        f"Requested {quality_label} but combined stream quality was {quality!r} "
-                        f"and DASH has no {quality_label} stream; "
-                        "keeping existing video"
-                    )
                 if streams is None:
                     print(f"Warning: {quality_label} unavailable for dynamic {dynamic_id}; "
                           f"using combined stream quality {quality!r}", file=sys.stderr)
@@ -256,7 +249,6 @@ def download_pictures(mid,
                       cookie,
                       output_dir=storage_util.DEFAULT_OUTPUT_DIR,
                       download_videos=False,
-                      replace_videos=False,
                       video_quality=constant.VIDEO_QUALITY):
     failed_pictures = 0
     for dynamic_id, item in metadata_dict.items():
@@ -268,7 +260,7 @@ def download_pictures(mid,
                     failed_pictures += 1
             if download_videos:
                 download_video(mid, dynamic_id, item, cookie,
-                               output_dir, replace_videos, video_quality)
+                               output_dir, video_quality)
             continue
         description_filepath = storage_util.build_description_filepath(
             mid, dynamic_id, pub_ts, output_dir)

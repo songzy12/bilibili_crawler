@@ -37,13 +37,9 @@ the crawler requests separate DASH video and audio streams and combines them
 without re-encoding. This requires `ffmpeg` on `PATH`; a missing executable
 stops the crawl when a DASH download is needed. When no matching DASH stream is
 available, new downloads use the lower-quality combined stream with a warning.
-Existing videos are skipped by default; to replace
-them once, add `--replace-videos` alongside `--download-videos`. Only videos in
-the selected time range are considered. An existing file is kept if the API
-does not provide the requested quality or higher, or if the download or muxing
-fails. Replacement does not inspect the old video's quality, so selecting 720p
-can overwrite an existing 1080p video. Successful downloads replace the file
-atomically. DASH prefers H.264 when available; other
+Existing video files are always skipped; delete a file manually to download it
+again at another quality. Only videos in the selected time range are considered.
+Successful downloads are written atomically. DASH prefers H.264 when available; other
 codecs may not play in every browser. Failed video downloads are retried on the next run.
 Other video-like types are not handled.
 
