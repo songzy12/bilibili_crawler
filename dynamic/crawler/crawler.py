@@ -28,19 +28,24 @@ def update_metadata(metadata_dict,
         api_resp = crawler_util.fetch_dynamic_api(dynamic_api_url, cookie)
         time.sleep(constant.SLEEP_INTERVAL_AFTER_API_CALL_SECS)
 
+        page_resp = api_resp
+        found_known_dynamic = False
+        if not force_update_all:
+            page_resp, found_known_dynamic = dynamic_util.truncate_at_known_dynamic(
+                api_resp, metadata_dict, skip_first=is_first_page)
         cur_metadata_dict, skipped_ids = dynamic_util.parse_metadata(
-            api_resp, time_range)
+            page_resp, time_range)
         pending_ids.difference_update(cur_metadata_dict)
         pending_ids.update(skipped_ids)
         if not skipped_ids.issubset(persisted_pending):
             persisted_pending.update(skipped_ids)
             storage_util.dump_pending_ids(mid, persisted_pending, output_dir)
 
-        if (not has_new_metadata(metadata_dict, cur_metadata_dict) and
-                not force_update_all and not skipped_ids):
-            print(f"no new metadata in the current batch, shortcutting...")
-            break
         metadata_dict.update(cur_metadata_dict)
+
+        if found_known_dynamic:
+            print("Reached an already-known dynamic.")
+            break
 
         if dynamic_util.reached_time_range_cutoff(api_resp,
                                                   time_range,
@@ -59,13 +64,6 @@ def update_metadata(metadata_dict,
             file=sys.stderr,
         )
     return metadata_dict
-
-
-def has_new_metadata(metadata_dict, cur_metadata_dict):
-    for key in cur_metadata_dict:
-        if key not in metadata_dict:
-            return True
-    return False
 
 
 def download_picture(mid,
