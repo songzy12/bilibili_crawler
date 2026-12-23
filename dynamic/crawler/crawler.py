@@ -21,7 +21,6 @@ def update_metadata(metadata_dict,
                     output_dir,
                     time_range=None):
     dynamic_api_url = dynamic_util.build_dynamic_api_url(mid)
-    unseen_pending = pending_ids.copy()
     # Keep resolved IDs on disk until their metadata has been saved.
     persisted_pending = pending_ids.copy()
     is_first_page = True
@@ -31,7 +30,6 @@ def update_metadata(metadata_dict,
 
         cur_metadata_dict, skipped_ids = dynamic_util.parse_metadata(
             api_resp, time_range)
-        unseen_pending.difference_update(cur_metadata_dict, skipped_ids)
         pending_ids.difference_update(cur_metadata_dict)
         pending_ids.update(skipped_ids)
         if not skipped_ids.issubset(persisted_pending):
@@ -39,7 +37,7 @@ def update_metadata(metadata_dict,
             storage_util.dump_pending_ids(mid, persisted_pending, output_dir)
 
         if (not has_new_metadata(metadata_dict, cur_metadata_dict) and
-                not force_update_all and not unseen_pending and not skipped_ids):
+                not force_update_all and not skipped_ids):
             print(f"no new metadata in the current batch, shortcutting...")
             break
         metadata_dict.update(cur_metadata_dict)
@@ -53,11 +51,11 @@ def update_metadata(metadata_dict,
 
         dynamic_api_url = dynamic_util.build_next_dynamic_api_url(mid, api_resp)
 
-    if unseen_pending:
+    if pending_ids:
         print(
-            f"Warning: {len(unseen_pending)} pending dynamics were not resolved "
-            f"in the selected time range for user {mid}; "
-            "they will be retried",
+            f"Warning: {len(pending_ids)} pending dynamics remain for user {mid}; "
+            "run `python -m dynamic.retry_pending` with "
+            "--cookie-file and --user-ids-file to retry them",
             file=sys.stderr,
         )
     return metadata_dict
