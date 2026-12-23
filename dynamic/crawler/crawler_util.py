@@ -29,7 +29,18 @@ def fetch_dynamic_api(api_url, cookie):
         timeout=_DEFAULT_TIMEOUT_SECS,
     )
     response.raise_for_status()
-    return response.json()
+    result = response.json()
+    if not isinstance(result, dict):
+        raise ValueError("Malformed dynamic API response: expected an object")
+    if "code" not in result:
+        raise ValueError("Malformed dynamic API response: missing code")
+    if result["code"] != 0:
+        raise ValueError(
+            f"Dynamic API error {result['code']}: {result.get('message')}"
+        )
+    if not isinstance(result.get("data"), dict):
+        raise ValueError("Malformed dynamic API response: missing or invalid data")
+    return result
 
 
 def fetch_opus_detail(dynamic_id, cookie):
