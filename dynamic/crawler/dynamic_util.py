@@ -19,21 +19,6 @@ def build_next_dynamic_api_url(mid, resp):
     return build_dynamic_api_url(mid, resp["data"]["offset"])
 
 
-def truncate_at_known_dynamic(resp, known_ids, skip_first=False):
-    items = resp["data"]["items"]
-    for index, item in enumerate(items):
-        module_tag = item.get("modules", {}).get("module_tag", {})
-        if (skip_first and index == 0 and module_tag is not None
-                and module_tag.get("text") == "置顶"):
-            continue
-        if item.get("id_str") in known_ids:
-            return {
-                **resp,
-                "data": {**resp["data"], "items": items[:index]},
-            }, True
-    return resp, False
-
-
 def reached_time_range_cutoff(resp, time_range, skip_first=False):
     if time_range is None:
         return False
