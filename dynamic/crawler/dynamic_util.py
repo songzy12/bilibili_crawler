@@ -23,7 +23,8 @@ def truncate_at_known_dynamic(resp, known_ids, skip_first=False):
     items = resp["data"]["items"]
     for index, item in enumerate(items):
         module_tag = item.get("modules", {}).get("module_tag", {})
-        if skip_first and index == 0 and module_tag.get("text") == "置顶":
+        if (skip_first and index == 0 and module_tag is not None
+                and module_tag.get("text") == "置顶"):
             continue
         if item.get("id_str") in known_ids:
             return {
