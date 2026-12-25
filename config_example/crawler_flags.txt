@@ -1,6 +1,5 @@
 --cookie-file=config/cookie.txt
 --user-ids-file=config/user_ids.txt
 --output-dir=output
---time-range=1m
 --download-videos
---video-quality=720p
+--video-quality=1080p
