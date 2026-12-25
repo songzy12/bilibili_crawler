@@ -1,6 +1,7 @@
 import argparse
 import os
 import time
+from datetime import datetime
 
 from . import crawler
 from . import constant
@@ -17,6 +18,11 @@ def parse_time_range(value):
         raise argparse.ArgumentTypeError(
             "expected 'all' or a positive number of months, e.g. '1m'")
     return int(months)
+
+
+def format_timestamp(timestamp):
+    return datetime.fromtimestamp(timestamp).astimezone().isoformat(
+        sep=" ", timespec="seconds")
 
 
 def main():
@@ -38,9 +44,10 @@ def main():
         help="Output directory (default: output)",
     )
     parser.add_argument(
-        "--force-update-all",
+        "--force-rescan-metadata",
         action="store_true",
-        help="Whether to force update all picture URLs",
+        help="Rescan metadata within the selected time range without early stopping "
+             "(does not force media downloads)",
     )
     parser.add_argument(
         "--time-range",
@@ -75,9 +82,21 @@ def main():
         label = f" ({user_name})" if user_name else ""
         print(f"Processing user {mid}{label}")
 
+        metadata_path = storage_util.get_metadata_filepath(mid, args.output_dir)
+        print(f"Loading metadata from: {os.path.abspath(metadata_path)}", flush=True)
         metadata_dict = storage_util.load_metadata(mid, args.output_dir)
+        if metadata_dict:
+            timestamps = [int(item["upload_timestamp"]) for item in metadata_dict.values()]
+            metadata_range = (f"{format_timestamp(min(timestamps))} to "
+                              f"{format_timestamp(max(timestamps))}")
+        else:
+            metadata_range = "none"
+        crawl_range = (f"{format_timestamp(time_range[0])} to {format_timestamp(time_range[1])}"
+                       if time_range is not None else "all dates")
+        print(f"Loaded metadata: {len(metadata_dict)} entries; date range: {metadata_range}\n"
+              f"Configured crawl date range: {crawl_range}", flush=True)
         pending_ids = storage_util.load_pending_ids(mid, args.output_dir)
-        crawler.update_metadata(metadata_dict, mid, cookie, args.force_update_all,
+        crawler.update_metadata(metadata_dict, mid, cookie, args.force_rescan_metadata,
                                 pending_ids, args.output_dir, time_range)
         storage_util.dump_metadata(mid, metadata_dict, args.output_dir)
         storage_util.dump_pending_ids(mid, pending_ids, args.output_dir)
