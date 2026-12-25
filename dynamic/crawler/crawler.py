@@ -216,7 +216,8 @@ def download_video(mid, dynamic_id, item, cookie, output_dir,
                           f"Dynamic: https://t.bilibili.com/{dynamic_id}", file=sys.stderr)
         finally:
             time.sleep(constant.SLEEP_INTERVAL_AFTER_API_CALL_SECS)
-        print(f"crawling video: {video['bvid']} -> storing at: {filepath}")
+        print(f"crawling video: {video['bvid']} -> storing at: {filepath}\n"
+              f"Dynamic: https://t.bilibili.com/{dynamic_id}", flush=True)
         last_exc = None
         try:
             if streams is not None:

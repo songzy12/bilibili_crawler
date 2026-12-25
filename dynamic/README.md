@@ -30,7 +30,8 @@ failed checks or downloads are retried on the next run. Remove the post's
 `DYNAMIC_TYPE_AV` posts are always recorded: the cover is saved as
 the picture and the title and post text as the description. With `--download-videos`,
 the crawler requests a 720p video by default via the `view` and `playurl` APIs
-and saves it as `video_<bvid>.mp4` beside them. Use `--video-quality=720p` or
+and saves it as `video_<bvid>.mp4` beside them. It prints the original dynamic
+link when a video download starts. Use `--video-quality=720p` or
 `--video-quality=1080p` to choose the requested quality. If that quality is
 unavailable as a combined stream,
 the crawler requests separate DASH video and audio streams and combines them
