@@ -40,6 +40,11 @@ stops the crawl when a DASH download is needed. When no matching DASH stream is
 available, new downloads use the lower-quality combined stream with a warning.
 Existing video files are always skipped; delete a file manually to download it
 again at another quality. Only videos in the selected time range are considered.
+Add `--short-video-only` alongside `--download-videos` to download only videos
+strictly shorter than 20 minutes. Videos with missing or unrecognized durations
+are skipped with a warning. Covers and descriptions are still saved, metadata
+and existing videos are retained, and pictures and live photos are unaffected.
+To refresh missing cached durations, try `--force-rescan-metadata`.
 Successful downloads are written atomically. DASH prefers H.264 when available; other
 codecs may not play in every browser. Failed video downloads are retried on the next run.
 Other video-like types are not handled.

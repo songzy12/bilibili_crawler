@@ -61,6 +61,11 @@ def main():
         help="Also crawl video dynamics (DYNAMIC_TYPE_AV) as MP4 files",
     )
     parser.add_argument(
+        "--short-video-only",
+        action="store_true",
+        help="With --download-videos, download only videos shorter than 20 minutes",
+    )
+    parser.add_argument(
         "--video-quality",
         choices=tuple(constant.VIDEO_QUALITIES),
         default=constant.DEFAULT_VIDEO_QUALITY,
@@ -110,7 +115,8 @@ def main():
             }
         crawler.download_pictures(mid, filtered_metadata, cookie, args.output_dir,
                                  args.download_videos,
-                                 constant.VIDEO_QUALITIES[args.video_quality])
+                                 constant.VIDEO_QUALITIES[args.video_quality],
+                                 short_video_only=args.short_video_only)
 
     storage_util.notify_browser(args.output_dir)
 

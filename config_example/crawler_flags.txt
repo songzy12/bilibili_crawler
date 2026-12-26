@@ -3,3 +3,4 @@
 --output-dir=output
 --download-videos
 --video-quality=1080p
+--short-video-only

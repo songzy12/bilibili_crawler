@@ -71,6 +71,8 @@ python -m dynamic.retry_pending --cookie-file config/cookie.txt --user-ids-file 
 
 视频下载默认请求 720p；可用 `--video-quality=720p` 或 `--video-quality=1080p` 选择画质。若合并音视频流不支持所选画质，会尝试 DASH 分离流，需要在 `PATH` 中安装 `ffmpeg` 进行无损合并。已有视频始终跳过；如需以其他画质重新下载，请先手动删除对应文件。`--time-range` 范围以外的视频不会处理。普通新下载仍可能因账号或视频限制获得较低画质。
 
+使用 `--download-videos --short-video-only` 仅下载时长严格小于 20 分钟的视频（恰好 20 分钟也会跳过）。时长缺失或格式无法识别时会警告并跳过视频；封面和描述仍会保存。若已缓存的时长缺失，可尝试使用 `--force-rescan-metadata` 刷新元数据。此选项不删除已下载的视频，不影响图片或实况照片，也可写入 `config/crawler_flags.txt`。不设置时不按时长筛选。
+
 ### 本地浏览已爬取数据
 
 ```

@@ -179,7 +179,7 @@ def download_live_photos(mid, dynamic_id, item, response, cookie, output_dir):
 
 
 def download_video(mid, dynamic_id, item, cookie, output_dir,
-                   video_quality=constant.VIDEO_QUALITY):
+                   video_quality=constant.VIDEO_QUALITY, short_video_only=False):
     video = item["video"]
     pub_ts = item["upload_timestamp"]
     description_filepath = storage_util.build_description_filepath(
@@ -187,6 +187,18 @@ def download_video(mid, dynamic_id, item, cookie, output_dir,
     if not os.path.exists(description_filepath):
         text = "\n".join(part for part in (video["title"], video.get("text", "")) if part)
         storage_util.dump_description(text, description_filepath)
+
+    if short_video_only:
+        try:
+            duration = dynamic_util.parse_video_duration(video.get("duration"))
+        except ValueError:
+            print(f"Warning: skipping video for dynamic {dynamic_id}: "
+                  "duration is missing or invalid", file=sys.stderr)
+            return
+        if duration >= 20 * 60:
+            print(f"skipped: {video['bvid']} (duration {video['duration']}; "
+                  "not shorter than 20 minutes)")
+            return
 
     filepath = storage_util.build_video_filepath(mid, dynamic_id, video["bvid"], pub_ts,
                                                  output_dir)
@@ -253,7 +265,8 @@ def download_pictures(mid,
                       cookie,
                       output_dir=storage_util.DEFAULT_OUTPUT_DIR,
                       download_videos=False,
-                      video_quality=constant.VIDEO_QUALITY):
+                      video_quality=constant.VIDEO_QUALITY,
+                      short_video_only=False):
     failed_pictures = 0
     for dynamic_id, item in metadata_dict.items():
         pub_ts = item["upload_timestamp"]
@@ -264,7 +277,7 @@ def download_pictures(mid,
                     failed_pictures += 1
             if download_videos:
                 download_video(mid, dynamic_id, item, cookie,
-                               output_dir, video_quality)
+                               output_dir, video_quality, short_video_only)
             continue
         description_filepath = storage_util.build_description_filepath(
             mid, dynamic_id, pub_ts, output_dir)

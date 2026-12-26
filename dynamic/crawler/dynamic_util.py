@@ -59,6 +59,22 @@ def _parse_video(item):
     }
 
 
+def parse_video_duration(value):
+    if not isinstance(value, str):
+        raise ValueError("Invalid video duration")
+    parts = value.split(":")
+    if (len(parts) not in (2, 3) or
+            any(not part.isascii() or not part.isdecimal() for part in parts)):
+        raise ValueError("Invalid video duration")
+    numbers = [int(part) for part in parts]
+    if numbers[-1] >= 60 or (len(numbers) == 3 and numbers[-2] >= 60):
+        raise ValueError("Invalid video duration")
+    seconds = 0
+    for number in numbers:
+        seconds = seconds * 60 + number
+    return seconds
+
+
 def _parse_draw(item):
     major = item["modules"]["module_dynamic"]["major"]
     if major is None:
