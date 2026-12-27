@@ -195,9 +195,9 @@ def download_video(mid, dynamic_id, item, cookie, output_dir,
             print(f"Warning: skipping video for dynamic {dynamic_id}: "
                   "duration is missing or invalid", file=sys.stderr)
             return
-        if duration >= 20 * 60:
+        if duration >= constant.SHORT_VIDEO_LIMIT_MINUTES * 60:
             print(f"skipped: {video['bvid']} (duration {video['duration']}; "
-                  "not shorter than 20 minutes)")
+                  f"not shorter than {constant.SHORT_VIDEO_LIMIT_MINUTES} minutes)")
             return
 
     filepath = storage_util.build_video_filepath(mid, dynamic_id, video["bvid"], pub_ts,

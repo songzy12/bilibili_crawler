@@ -63,7 +63,8 @@ def main():
     parser.add_argument(
         "--short-video-only",
         action="store_true",
-        help="With --download-videos, download only videos shorter than 20 minutes",
+        help="With --download-videos, download only videos shorter than "
+             f"{constant.SHORT_VIDEO_LIMIT_MINUTES} minutes",
     )
     parser.add_argument(
         "--video-quality",

@@ -6,6 +6,7 @@ VIDEO_PLAYURL_API_ROOT = "https://api.bilibili.com/x/player/playurl"
 VIDEO_QUALITIES = {"720p": 64, "1080p": 80}
 DEFAULT_VIDEO_QUALITY = "720p"
 VIDEO_QUALITY = VIDEO_QUALITIES[DEFAULT_VIDEO_QUALITY]
+SHORT_VIDEO_LIMIT_MINUTES = 20
 
 # Pacing for API requests and picture/media downloads, respectively.
 SLEEP_INTERVAL_AFTER_API_CALL_SECS = 3
