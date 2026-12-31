@@ -76,7 +76,7 @@ python -m dynamic.retry_pending --cookie-file config/cookie.txt --user-ids-file 
 ### 本地浏览已爬取数据
 
 ```
-python -m dynamic.browser --output-dir output --port 8000
+python -m browser --output-dir output --port 8000
 ```
 
 也可直接运行 `./run_webapp.sh`。启动后在浏览器访问 `http://127.0.0.1:8000`，支持按用户筛选、按文本/日期/动态 ID 搜索、图片灯箱查看以及实况照片视频播放。可通过 `--user-ids-file` 指定用户备注文件（默认读取 `config/user_ids.txt`）。
@@ -85,5 +85,5 @@ python -m dynamic.browser --output-dir output --port 8000
 
 ### 代码结构
 
-`dynamic/crawler/` 包含爬虫代码，`dynamic/browser/` 包含本地浏览器及其模板；
-两者通过 `dynamic/storage_util.py` 共用数据存储格式和路径。
+`dynamic/crawler/` 包含动态爬虫代码，`common/` 包含共享下载和存储工具；
+`browser/` 包含本地浏览器及其模板。动态爬虫和浏览器通过 `dynamic/storage_util.py` 共用动态数据存储格式和路径。

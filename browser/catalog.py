@@ -7,7 +7,7 @@ import threading
 import time
 from urllib.parse import quote
 
-from .. import storage_util
+from dynamic import storage_util
 
 _LIVE_EXTENSIONS = (".mp4", ".mov", ".video")
 

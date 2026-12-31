@@ -1,1 +1,1 @@
-python -m dynamic.browser @config/webapp_flags.txt "$@"
+python -m browser @config/webapp_flags.txt "$@"

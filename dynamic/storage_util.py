@@ -3,18 +3,17 @@ import json
 from datetime import datetime
 from urllib.parse import urlsplit
 
-DEFAULT_OUTPUT_DIR = "output"
+from common.storage_util import (
+    BROWSER_REFRESH_FILENAME as BROWSER_REFRESH_FILENAME,
+    DEFAULT_OUTPUT_DIR as DEFAULT_OUTPUT_DIR,
+    dump_description as dump_description,
+    make_parent_dirs_if_not_exist as make_parent_dirs_if_not_exist,
+    notify_browser as notify_browser,
+)
+
 URLS_FILENAME = "picture_urls.json"
 PENDING_FILENAME = "pending_dynamic_ids.json"
 PICTURE_FAILURES_FILENAME = "picture_failures.jsonl"
-BROWSER_REFRESH_FILENAME = ".browser_refresh"
-
-
-def notify_browser(output_dir):
-    os.makedirs(output_dir, exist_ok=True)
-    filepath = os.path.join(output_dir, BROWSER_REFRESH_FILENAME)
-    with open(filepath, "a", encoding="utf-8"):
-        os.utime(filepath, None)
 
 
 def get_metadata_filepath(mid, output_dir=DEFAULT_OUTPUT_DIR):
@@ -96,12 +95,6 @@ def build_video_filepath(mid, dynamic_id, bvid, pub_ts, output_dir=DEFAULT_OUTPU
     return os.path.join(os.path.dirname(description_path), f"video_{bvid}.mp4")
 
 
-def dump_description(description, filepath):
-    make_parent_dirs_if_not_exist(filepath)
-    with open(filepath, mode="w", encoding="utf-8") as f:
-        f.write(description)
-
-
 def build_live_photo_filepath(picture_filepath, live_url):
     extension = os.path.splitext(urlsplit(live_url).path)[1].lower()
     if extension not in (".mp4", ".mov"):
@@ -113,9 +106,3 @@ def dump_picture(picture_content, filepath):
     make_parent_dirs_if_not_exist(filepath)
     with open(filepath, "wb") as f:
         f.write(picture_content)
-
-
-def make_parent_dirs_if_not_exist(filepath):
-    parent_dir = os.path.dirname(filepath)
-    if not os.path.exists(parent_dir):
-        os.makedirs(parent_dir, exist_ok=True)

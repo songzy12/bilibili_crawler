@@ -7,6 +7,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
+from common import video as shared_video
 from . import constant
 from . import crawler_util
 from . import dynamic_util
@@ -202,62 +203,12 @@ def download_video(mid, dynamic_id, item, cookie, output_dir,
 
     filepath = storage_util.build_video_filepath(mid, dynamic_id, video["bvid"], pub_ts,
                                                  output_dir)
-    if os.path.exists(filepath):
-        print(f"skipped: {video['bvid']} {filepath}")
-        return
-    quality_label = next((name for name, value in constant.VIDEO_QUALITIES.items()
-                          if value == video_quality), str(video_quality))
-    try:
-        try:
-            cid = dynamic_util.parse_video_cid(
-                crawler_util.fetch_video_cid(video["bvid"], cookie))
-            time.sleep(constant.SLEEP_INTERVAL_AFTER_API_CALL_SECS)
-            response = crawler_util.fetch_video_playurl(
-                video["bvid"], cid, cookie, quality=video_quality)
-            video_urls = dynamic_util.parse_video_urls(response)
-            quality = response["data"].get("quality")
-            streams = None
-            if type(quality) is not int or quality < video_quality:
-                time.sleep(constant.SLEEP_INTERVAL_AFTER_API_CALL_SECS)
-                dash_response = crawler_util.fetch_video_playurl(
-                    video["bvid"], cid, cookie, dash=True, quality=video_quality)
-                streams = dynamic_util.parse_dash_video_streams(dash_response, video_quality)
-                if streams is None:
-                    print(f"Warning: {quality_label} unavailable for dynamic {dynamic_id}; "
-                          f"using combined stream quality {quality!r}\n"
-                          f"Dynamic: https://t.bilibili.com/{dynamic_id}", file=sys.stderr)
-        finally:
-            time.sleep(constant.SLEEP_INTERVAL_AFTER_API_CALL_SECS)
-        print(f"crawling video: {video['bvid']} -> storing at: {filepath}\n"
-              f"Dynamic: https://t.bilibili.com/{dynamic_id}", flush=True)
-        last_exc = None
-        try:
-            if streams is not None:
-                crawler_util.download_video_streams(*streams, filepath, cookie)
-                return
-            for index, video_url in enumerate(video_urls):
-                try:
-                    crawler_util.download_file(
-                        video_url, filepath, cookie, "Empty video response"
-                    )
-                    last_exc = None
-                    break
-                except requests.RequestException as exc:
-                    last_exc = exc
-                    if index + 1 < len(video_urls):
-                        print(
-                            f"Retrying video {video['bvid']} with backup URL after error: {exc}",
-                            file=sys.stderr,
-                        )
-            if last_exc is not None:
-                raise last_exc
-        finally:
-            time.sleep(constant.SLEEP_INTERVAL_AFTER_PICTURE_DOWNLOAD_SECS)
-    except (requests.RequestException, ValueError) as exc:
-        print(f"Warning: could not download video for dynamic {dynamic_id}: {exc}\n"
-              f"Dynamic: https://t.bilibili.com/{dynamic_id}\n"
-              f"Video: https://www.bilibili.com/video/{video['bvid']}",
-              file=sys.stderr)
+    shared_video.download_video(
+        video["bvid"], filepath, cookie, video_quality,
+        source_label=f"dynamic {dynamic_id}",
+        source_url=f"https://t.bilibili.com/{dynamic_id}", source_kind="Dynamic",
+        client=crawler_util,
+    )
 
 
 def download_pictures(mid,

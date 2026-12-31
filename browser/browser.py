@@ -7,7 +7,7 @@ import os
 import shutil
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from .. import storage_util
+from common import storage_util
 from .catalog import CatalogCache
 from .catalog import collect_catalog as collect_catalog
 from .catalog import collect_user_posts as collect_user_posts
