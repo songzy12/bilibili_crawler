@@ -4,7 +4,7 @@ import re
 import sys
 import tempfile
 import time
-from urllib.parse import parse_qs, urlsplit, urlunsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
@@ -14,16 +14,6 @@ SEASON_API = "https://api.bilibili.com/x/polymer/web-space/seasons_archives_list
 PAGE_SIZE = 30
 _BVID = re.compile(r"BV[0-9A-Za-z]+", re.ASCII)
 _SESSION = requests.Session()
-
-
-def parse_list_url(url):
-    parts = urlsplit(url)
-    match = re.fullmatch(r"/([0-9]+)/lists/([0-9]+)/?", parts.path, re.ASCII)
-    query = parse_qs(parts.query, keep_blank_values=True)
-    if (parts.scheme != "https" or parts.netloc != "space.bilibili.com"
-            or not match or query != {"type": ["season"]} or parts.fragment):
-        raise ValueError(f"Invalid season list URL: {url}")
-    return int(match.group(1)), int(match.group(2))
 
 
 def list_dir(output_dir, mid, season_id):

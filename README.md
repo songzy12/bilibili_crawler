@@ -6,7 +6,9 @@
 git clone --single-branch --branch main git@github.com:songzy12/bilibili-crawler.git
 ```
 
-### 功能1：给定用户 MID，爬取其动态下的所有图片，并发布日期保存至相应的文件夹内。
+### 功能 1：爬取用户动态
+
+根据用户 MID 爬取动态中的图片和视频封面，按发布时间分类保存；也可选择下载视频。程序处理带图动态和视频动态，筛选条件、增量扫描或内容暂不可用可能影响下载结果。
 
 示例：https://space.bilibili.com/34579852/dynamic
 
@@ -33,6 +35,8 @@ git clone --single-branch --branch main git@github.com:songzy12/bilibili-crawler
 
 文件中的相对路径以当前工作目录为准。文件不会进行 shell 展开；`--output-dir` 支持 `~`。
 
+未传入视频相关参数时，默认不下载视频；启用视频下载后，默认请求 720p，且不按时长筛选。示例 `dynamic_flags.txt` 则启用了视频下载、1080p 和短视频筛选，可按需修改。
+
 在仓库根目录运行：
 
 ```
@@ -45,7 +49,7 @@ python -m dynamic.crawler @config/dynamic_flags.txt
 python -m dynamic.crawler --cookie-file config/cookie.txt --user-ids-file config/user_ids.txt
 ```
 
-也可通过参数指定其他文件路径。每个用户的数据会分别保存在 `output/dynamic/<MID>/` 下。
+也可通过参数指定其他文件路径。每个用户的数据分别保存在 `output/dynamic/<MID>/` 下，媒体按动态发布时间保存至 `年/月/日_时分秒/` 目录，时间使用本地时区。
 
 可通过 `--output-dir` 指定其他输出目录，例如：
 
@@ -55,11 +59,23 @@ python -m dynamic.crawler --cookie-file config/cookie.txt --user-ids-file config
 
 此时数据保存在 `~/Data/weibo/dynamic/<MID>/` 下；不指定时仍使用 `output/`。
 
-通过 `--time-range=1m` 仅下载运行开始前一个月内发布的动态（含边界），也可以指定其他正整数，例如 `--time-range=3m`。每个月按 30 天计算；默认值 `--time-range=all` 保持原有行为。也可以在 `config/dynamic_flags.txt` 中设置。该选项不会删除已有数据：范围外的已缓存动态和待重试记录会保留，之后选择 `all` 时仍可处理。限定时间范围时，程序假设动态按发布时间倒序排列，且最多有一条置顶动态位于列表首位；遇到首条之后早于范围的动态时，处理完当前页面即停止翻页。如果排序或置顶不符合该假设，可能遗漏动态。无论 `all` 还是 `Nm`，默认都会在当前页没有尚未记录的元数据 ID，且没有待重试的解析失败动态时提前结束增量扫描；其他类型的动态不会计入。可用 `--force-rescan-metadata` 强制扫描选定范围内的全部元数据页面，但不会强制重新下载已有媒体文件。
+#### 时间范围
+
+通过 `--time-range=1m` 仅下载运行开始前一个月内发布的动态（含边界），也可以指定其他正整数，例如 `--time-range=3m`。每个月按 30 天计算；默认值 `--time-range=all` 不限制时间范围。也可以在 `config/dynamic_flags.txt` 中设置。
+
+该选项不会删除已有数据：范围外的已缓存动态和待重试记录会保留，之后选择 `all` 时仍可处理。
+
+限定时间范围时，程序假设动态按发布时间倒序排列，且最多有一条置顶动态位于列表首位；遇到首条之后早于范围的动态时，处理完当前页面即停止翻页。如果排序或置顶不符合该假设，可能遗漏动态。
+
+#### 增量扫描
+
+无论 `all` 还是 `Nm`，默认都会在当前页没有尚未记录的元数据 ID，且没有待重试的解析失败动态时提前结束扫描；其他类型的动态不会计入。可用 `--force-rescan-metadata` 强制扫描选定范围内的全部元数据页面，但不会强制重新下载已有媒体文件。
 
 加载每位用户的元数据时，程序会显示文件路径、已保存动态的日期范围和本次配置的爬取日期范围；时间使用本地时区并显示 UTC 偏移量。
 
-如果动态的图片详情暂不可用，程序会在标准错误输出中提示动态 ID，并将其记录在该用户目录的 `pending_dynamic_ids.json` 中。常规增量爬取不再为了查找旧待处理记录而延长扫描；这些记录仍会保留。可单独运行以下命令重试待处理动态：
+#### 待重试动态
+
+如果动态列表中带图或视频动态的必要信息暂不可用，程序会在标准错误输出中提示动态 ID，并将其记录在该用户目录的 `pending_dynamic_ids.json` 中。常规增量爬取不再为了查找旧待处理记录而延长扫描；这些记录仍会保留。可单独运行以下命令重试待处理动态：
 
 ```
 python -m dynamic.retry_pending --cookie-file config/cookie.txt --user-ids-file config/user_ids.txt
@@ -69,7 +85,9 @@ python -m dynamic.retry_pending --cookie-file config/cookie.txt --user-ids-file 
 
 如果动态列表接口报错，程序会显示接口返回的错误码和消息并停止，而不会将失败视为空列表。请根据错误信息检查 Cookie 是否有效或稍后重试；分享错误信息时不要附带 Cookie。若返回数据格式异常，程序也会明确报错。
 
-视频下载默认请求 720p；可用 `--video-quality=720p` 或 `--video-quality=1080p` 选择画质。若合并音视频流不支持所选画质，会尝试 DASH 分离流，需要在 `PATH` 中安装 `ffmpeg` 进行无损合并。已有视频始终跳过；如需以其他画质重新下载，请先手动删除对应文件。`--time-range` 范围以外的视频不会处理。普通新下载仍可能因账号或视频限制获得较低画质。
+#### 视频下载
+
+启用视频下载后，默认请求 720p；可用 `--video-quality=720p` 或 `--video-quality=1080p` 选择画质。若合并音视频流不支持所选画质，会尝试 DASH 分离流，需要在 `PATH` 中安装 `ffmpeg` 进行无损合并。已有视频始终跳过；如需以其他画质重新下载，请先手动删除对应文件。`--time-range` 范围以外的视频不会处理。普通新下载仍可能因账号或视频限制获得较低画质。
 
 使用 `--download-videos --short-video-only` 仅下载时长严格小于 20 分钟的视频（恰好 20 分钟也会跳过）。时长缺失或格式无法识别时会警告并跳过视频；封面和描述仍会保存。若已缓存的时长缺失，可尝试使用 `--force-rescan-metadata` 刷新元数据。此选项不删除已下载的视频，不影响图片或实况照片，也可写入 `config/dynamic_flags.txt`。不设置时不按时长筛选。
 
@@ -81,14 +99,13 @@ python -m dynamic.retry_pending --cookie-file config/cookie.txt --user-ids-file 
 ./crawl_lists.sh
 ```
 
-此脚本读取 `config/list_flags.txt`；可参考 `config_example/list_flags.txt`，每行填写一个 `--list-url=...`，无需加引号。也可直接传入参数：
+此脚本读取 `config/list_flags.txt`；可参考 `config_example/list_flags.txt`，每行填写一个 `--list=MID,合集ID`。也可直接传入参数：
 
 ```
-python -m lists --cookie-file config/cookie.txt \
-  --list-url 'https://space.bilibili.com/481623535/lists/7225190?type=season'
+python -m lists --cookie-file config/cookie.txt --list=481623535,7225190
 ```
 
-可重复指定 `--list-url` 爬取多个合集；目前仅支持 `type=season`，不支持 `type=series`。也可使用 `--output-dir` 和 `--video-quality=720p` 或 `1080p`。数据保存在 `output/lists/<MID>/<合集ID>/<BV号>/`（或指定输出目录下）；多 P 视频分别保存。重复运行会重新获取合集成员，但跳过已有媒体，且不会删除已移出合集的文件。付费或受限视频仍需相应账号权限；下载失败会显示警告，下次运行可重试。DASH 视频合并同样需要 `ffmpeg`。
+例如，在 `https://space.bilibili.com/481623535/lists/7225190?type=season` 中，MID 为 `481623535`，合集 ID 为 `7225190`。可重复指定 `--list` 爬取多个合集；目前仅支持 `type=season`，不支持 `type=series`。也可使用 `--output-dir` 和 `--video-quality=720p` 或 `1080p`。数据保存在 `output/lists/<MID>/<合集ID>/<BV号>/`（或指定输出目录下）；多 P 视频分别保存。重复运行会重新获取合集成员，但跳过已有媒体，且不会删除已移出合集的文件。付费或受限视频仍需相应账号权限；下载失败会显示警告，下次运行可重试。DASH 视频合并同样需要 `ffmpeg`。
 
 ### 本地浏览已爬取数据
 
