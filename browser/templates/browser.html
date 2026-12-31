@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bilibili Dynamic Browser</title>
+  <title>Bilibili Browser</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -144,6 +144,16 @@
       font-weight: 600;
       cursor: pointer;
     }
+    .part-label {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      background: rgba(0, 0, 0, 0.65);
+      color: #fff;
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-size: 11px;
+    }
     .layout {
       max-width: 1100px;
       margin: 16px auto 40px;
@@ -227,8 +237,9 @@
 <body>
   <header>
     <div class="toolbar">
-      <h1>Dynamic Browser</h1>
+      <h1>Bilibili Browser</h1>
       <select id="userSelect"></select>
+      <select id="listSelect" aria-label="Filter by season list"></select>
       <input id="searchInput" type="search" placeholder="Search text, ID, or date (YYYY-MM-DD)...">
       <button id="refreshCatalog" type="button">Refresh catalog</button>
       <span id="statusText" class="status">Loading...</span>
@@ -248,6 +259,7 @@
   <script>
     const PAGE_SIZE = 30;
     const userSelect = document.getElementById("userSelect");
+    const listSelect = document.getElementById("listSelect");
     const timeline = document.getElementById("timeline");
     const searchInput = document.getElementById("searchInput");
     const statusText = document.getElementById("statusText");
@@ -288,6 +300,25 @@
       userSelect.value = users.some((user) => user.mid === selectedUser) ? selectedUser : "";
     }
 
+    async function loadLists() {
+      const resp = await fetch("/api/lists");
+      if (!resp.ok) throw new Error(`Could not load lists (${resp.status})`);
+      const lists = await resp.json();
+      const selectedList = listSelect.value;
+      listSelect.innerHTML = "";
+      const allOpt = document.createElement("option");
+      allOpt.value = "";
+      allOpt.textContent = "All sources";
+      listSelect.appendChild(allOpt);
+      for (const list of lists) {
+        const opt = document.createElement("option");
+        opt.value = list.id;
+        opt.textContent = `${list.name} (${list.id})`;
+        listSelect.appendChild(opt);
+      }
+      listSelect.value = lists.some((list) => list.id === selectedList) ? selectedList : "";
+    }
+
     function createMediaElement(mediaItem, allMedia, index) {
       const wrap = document.createElement("div");
       wrap.className = "media-item";
@@ -295,7 +326,7 @@
 
       function renderMedia() {
         wrap.innerHTML = "";
-        const useLive = showingLive && mediaItem.live_url;
+        const useLive = (showingLive || !mediaItem.image_url) && mediaItem.live_url;
         const el = document.createElement(useLive ? "video" : "img");
         el.src = useLive ? mediaItem.live_url : mediaItem.image_url;
         if (useLive) {
@@ -310,7 +341,7 @@
         el.addEventListener("click", () => openLightbox(allMedia, index));
         wrap.appendChild(el);
 
-        if (mediaItem.live_url) {
+        if (mediaItem.live_url && mediaItem.image_url) {
           const badge = document.createElement("button");
           badge.className = "live-badge";
           badge.type = "button";
@@ -321,6 +352,12 @@
             renderMedia();
           });
           wrap.appendChild(badge);
+        }
+        if (mediaItem.part) {
+          const label = document.createElement("span");
+          label.className = "part-label";
+          label.textContent = `P${mediaItem.part}`;
+          wrap.appendChild(label);
         }
       }
 
@@ -347,12 +384,14 @@
         author.textContent = post.author_name ? `${post.author_name} (${post.mid})` : post.mid;
         const date = document.createElement("span");
         date.textContent = post.date;
+        const listName = document.createElement("span");
+        listName.textContent = post.list_name || "";
         const link = document.createElement("a");
         link.href = post.t_url;
         link.target = "_blank";
         link.rel = "noreferrer";
         link.textContent = `#${post.dynamic_id}`;
-        header.append(author, date, link);
+        header.append(author, date, listName, link);
         card.appendChild(header);
 
         if (post.description) {
@@ -390,6 +429,7 @@
         limit: String(PAGE_SIZE),
       });
       if (userSelect.value) params.set("mid", userSelect.value);
+      if (listSelect.value) params.set("list", listSelect.value);
       if (selectedMonth) params.set("ym", selectedMonth);
       if (searchInput.value.trim()) params.set("q", searchInput.value.trim());
 
@@ -405,6 +445,7 @@
     async function loadTimeline() {
       const params = new URLSearchParams();
       if (userSelect.value) params.set("mid", userSelect.value);
+      if (listSelect.value) params.set("list", listSelect.value);
       if (searchInput.value.trim()) params.set("q", searchInput.value.trim());
       const resp = await fetch(`/api/months?${params}`);
       if (!resp.ok) throw new Error(`Could not load timeline (${resp.status})`);
@@ -499,6 +540,7 @@
     });
 
     userSelect.addEventListener("change", () => refresh().catch(showError));
+    listSelect.addEventListener("change", () => refresh().catch(showError));
     searchInput.addEventListener("input", () => {
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => refresh().catch(showError), 200);
@@ -529,6 +571,7 @@
         ].filter(Boolean).join(" · ");
         if (status.ready && status.revision !== catalogRevision) {
           await loadUsers();
+          await loadLists();
           await refresh();
           catalogRevision = status.revision;
         }

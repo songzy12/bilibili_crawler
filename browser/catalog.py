@@ -1,6 +1,7 @@
 from datetime import datetime
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -8,6 +9,7 @@ import time
 from urllib.parse import quote
 
 from dynamic import storage_util
+from lists.crawler import cover_filename
 
 _LIVE_EXTENSIONS = (".mp4", ".mov", ".video")
 
@@ -93,15 +95,62 @@ def collect_user_posts(mid, output_dir, author_name=""):
     return posts
 
 
+def collect_list_posts(mid, season_id, output_dir, author_name=""):
+    root = os.path.join(output_dir, "lists")
+    directory = os.path.join(root, mid, season_id)
+    with open(os.path.join(directory, "metadata.json"), encoding="utf-8") as file:
+        metadata = json.load(file)
+    if (not isinstance(metadata, dict) or str(metadata.get("mid")) != mid
+            or str(metadata.get("season_id")) != season_id
+            or not isinstance(metadata.get("name"), str)
+            or not isinstance(metadata.get("archives"), list)):
+        raise ValueError(f"Invalid list metadata in {directory}")
+    posts = []
+    for archive in metadata["archives"]:
+        bvid, title, timestamp, cover = (archive["bvid"], archive["title"],
+                                         archive["pubdate"], archive["cover"])
+        if (not isinstance(bvid, str) or not re.fullmatch(r"BV[0-9A-Za-z]+", bvid)
+                or not isinstance(title, str) or type(timestamp) is not int
+                or not isinstance(cover, str)):
+            raise ValueError(f"Invalid list archive in {directory}")
+        video_dir = os.path.join(directory, bvid)
+        cover_path = os.path.join(video_dir, cover_filename(cover))
+        image_url = _media_url(root, cover_path).replace("/media/", "/list-media/", 1) \
+            if os.path.isfile(cover_path) else ""
+        media = []
+        if os.path.isdir(video_dir):
+            part_pattern = re.compile(rf"video_{re.escape(bvid)}_p([1-9][0-9]*)\.mp4")
+            parts = []
+            for filename in os.listdir(video_dir):
+                match = part_pattern.fullmatch(filename)
+                if match and os.path.isfile(os.path.join(video_dir, filename)):
+                    parts.append((int(match.group(1)), filename))
+            for part_number, filename in sorted(parts):
+                video_path = os.path.join(video_dir, filename)
+                video_url = _media_url(root, video_path).replace("/media/", "/list-media/", 1)
+                media_item = {"image_url": image_url, "live_url": video_url, "is_video": True}
+                if len(parts) > 1 or part_number > 1:
+                    media_item["part"] = part_number
+                media.append(media_item)
+        if not media and image_url:
+            media.append({"image_url": image_url, "live_url": None, "is_video": False})
+        posts.append({
+            "mid": mid, "author_name": author_name, "dynamic_id": bvid,
+            "t_url": f"https://www.bilibili.com/video/{bvid}",
+            "timestamp": timestamp,
+            "date": datetime.fromtimestamp(timestamp).strftime("%Y-%m-%d %H:%M:%S"),
+            "description": title, "media": media,
+            "list_id": f"{mid}:{season_id}", "list_name": metadata["name"],
+        })
+    return posts
+
+
 def collect_catalog(output_dir, user_names=None):
     user_names = user_names or {}
     dynamic_root = os.path.join(output_dir, "dynamic")
     users = []
     all_posts = []
-    if not os.path.isdir(dynamic_root):
-        return users, all_posts
-
-    for entry in sorted(os.listdir(dynamic_root)):
+    for entry in sorted(os.listdir(dynamic_root) if os.path.isdir(dynamic_root) else []):
         if not entry.isascii() or not entry.isdecimal():
             continue
         user_dir = os.path.join(dynamic_root, entry)
@@ -114,6 +163,28 @@ def collect_catalog(output_dir, user_names=None):
         users.append({"mid": entry, "name": name, "post_count": len(posts)})
         all_posts.extend(posts)
 
+    lists_root = os.path.join(output_dir, "lists")
+    if os.path.isdir(lists_root):
+        for mid in sorted(os.listdir(lists_root)):
+            mid_dir = os.path.join(lists_root, mid)
+            if not mid.isascii() or not mid.isdecimal() or not os.path.isdir(mid_dir):
+                continue
+            for season_id in sorted(os.listdir(mid_dir)):
+                directory = os.path.join(mid_dir, season_id)
+                if (not season_id.isascii() or not season_id.isdecimal()
+                        or not os.path.isdir(directory)
+                        or not os.path.isfile(os.path.join(directory, "metadata.json"))):
+                    continue
+                posts = collect_list_posts(mid, season_id, output_dir, user_names.get(mid, ""))
+                all_posts.extend(posts)
+                if posts:
+                    user = next((user for user in users if user["mid"] == mid), None)
+                    if user:
+                        user["post_count"] += len(posts)
+                    else:
+                        users.append({"mid": mid, "name": user_names.get(mid, ""),
+                                      "post_count": len(posts)})
+    users.sort(key=lambda user: user["mid"])
     all_posts.sort(key=lambda post: (post["timestamp"], post["dynamic_id"]), reverse=True)
     return users, all_posts
 

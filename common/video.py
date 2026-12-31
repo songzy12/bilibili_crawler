@@ -8,7 +8,7 @@ from . import constant, crawler_util, video_util
 
 
 def download_video(bvid, filepath, cookie, video_quality=constant.VIDEO_QUALITY,
-                   *, source_label, source_url, source_kind="Source",
+                   *, cid=None, source_label, source_url, source_kind="Source",
                    client=crawler_util):
     if os.path.exists(filepath):
         print(f"skipped: {bvid} {filepath}")
@@ -17,8 +17,9 @@ def download_video(bvid, filepath, cookie, video_quality=constant.VIDEO_QUALITY,
                           if value == video_quality), str(video_quality))
     try:
         try:
-            cid = video_util.parse_video_cid(client.fetch_video_cid(bvid, cookie))
-            time.sleep(constant.SLEEP_INTERVAL_AFTER_API_CALL_SECS)
+            if cid is None:
+                cid = video_util.parse_video_cid(client.fetch_video_cid(bvid, cookie))
+                time.sleep(constant.SLEEP_INTERVAL_AFTER_API_CALL_SECS)
             response = client.fetch_video_playurl(bvid, cid, cookie, quality=video_quality)
             video_urls = video_util.parse_video_urls(response)
             quality = response["data"].get("quality")

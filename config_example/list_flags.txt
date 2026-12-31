@@ -1,0 +1,4 @@
+--cookie-file=config/cookie.txt
+--list-url=https://space.bilibili.com/481623535/lists/7225190?type=season
+--output-dir=output
+--video-quality=720p

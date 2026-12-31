@@ -30,6 +30,7 @@ def load_user_names(user_ids_file):
 
 def make_handler(output_dir, user_names):
     dynamic_root = os.path.realpath(os.path.join(output_dir, "dynamic"))
+    lists_root = os.path.realpath(os.path.join(output_dir, "lists"))
     cache = CatalogCache(output_dir, user_names)
 
     class BrowserHandler(BaseHTTPRequestHandler):
@@ -50,6 +51,18 @@ def make_handler(output_dir, user_names):
                 users, _ = catalog
                 self._send_json(users)
                 return
+            if parsed.path == "/api/lists":
+                catalog = cache.get()
+                if catalog is None:
+                    self.send_error(HTTPStatus.SERVICE_UNAVAILABLE, "Catalog is not ready")
+                    return
+                lists = {}
+                for post in catalog[1]:
+                    if post.get("list_id"):
+                        lists[post["list_id"]] = post["list_name"]
+                self._send_json([{"id": key, "name": value}
+                                 for key, value in sorted(lists.items())])
+                return
             if parsed.path == "/api/months":
                 self._handle_months(parse_qs(parsed.query))
                 return
@@ -57,7 +70,10 @@ def make_handler(output_dir, user_names):
                 self._handle_posts(parse_qs(parsed.query))
                 return
             if parsed.path.startswith("/media/"):
-                self._handle_media(parsed.path[len("/media/"):])
+                self._handle_media(parsed.path[len("/media/"):], dynamic_root)
+                return
+            if parsed.path.startswith("/list-media/"):
+                self._handle_media(parsed.path[len("/list-media/"):], lists_root)
                 return
             self.send_error(HTTPStatus.NOT_FOUND)
 
@@ -72,6 +88,7 @@ def make_handler(output_dir, user_names):
             mid = query.get("mid", [""])[0].strip()
             search = query.get("q", [""])[0].strip().lower()
             year_month = query.get("ym", [""])[0].strip()
+            list_id = query.get("list", [""])[0].strip()
 
             catalog = cache.get()
             if catalog is None:
@@ -79,6 +96,8 @@ def make_handler(output_dir, user_names):
             _, posts = catalog
             if mid:
                 posts = [post for post in posts if post["mid"] == mid]
+            if list_id:
+                posts = [post for post in posts if post.get("list_id") == list_id]
             if search:
                 posts = [
                     post for post in posts
@@ -86,6 +105,7 @@ def make_handler(output_dir, user_names):
                     or search in post["dynamic_id"].lower()
                     or search in post["date"].lower()
                     or search in post["author_name"].lower()
+                    or search in post.get("list_name", "").lower()
                 ]
             if include_month and year_month:
                 posts = [post for post in posts if post["date"].startswith(year_month)]
@@ -121,10 +141,10 @@ def make_handler(output_dir, user_names):
                 "posts": posts[offset:offset + limit],
             })
 
-        def _handle_media(self, raw_rel_path):
+        def _handle_media(self, raw_rel_path, root):
             rel_path = unquote(raw_rel_path).lstrip("/")
-            candidate = os.path.realpath(os.path.join(dynamic_root, rel_path))
-            if os.path.commonpath([dynamic_root, candidate]) != dynamic_root:
+            candidate = os.path.realpath(os.path.join(root, rel_path))
+            if os.path.commonpath([root, candidate]) != root:
                 self.send_error(HTTPStatus.FORBIDDEN)
                 return
             if not os.path.isfile(candidate):
@@ -192,7 +212,7 @@ def make_handler(output_dir, user_names):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Browse crawled Bilibili dynamics locally",
+        description="Browse crawled Bilibili dynamics and lists locally",
         fromfile_prefix_chars="@",
     )
     parser.add_argument(
