@@ -25,7 +25,7 @@ git clone --single-branch --branch main git@github.com:songzy12/bilibili-crawler
 # 这是整行注释
 ```
 
-3. `dynamic_flags.txt`、`list_flags.txt` 与 `webapp_flags.txt`：分别填写动态爬虫、合集爬虫和浏览器网页应用的运行参数，每行一个参数，带值的参数使用 `--参数=值` 格式。例如：
+3. `dynamic_flags.txt`、`list_flags.txt`、`profile_flags.txt` 与 `webapp_flags.txt`：分别填写动态爬虫、合集爬虫、用户资料爬虫和浏览器网页应用的运行参数，每行一个参数，带值的参数使用 `--参数=值` 格式。例如：
 
 ```
 --cookie-file=config/cookie.txt
@@ -107,17 +107,33 @@ python -m lists --cookie-file config/cookie.txt --list=481623535,7225190
 
 例如，在 `https://space.bilibili.com/481623535/lists/7225190?type=season` 中，MID 为 `481623535`，合集 ID 为 `7225190`。可重复指定 `--list` 爬取多个合集；目前仅支持 `type=season`，不支持 `type=series`。也可使用 `--output-dir` 和 `--video-quality=720p` 或 `1080p`。数据保存在 `output/lists/<MID>/<合集ID>/<BV号>/`（或指定输出目录下）；多 P 视频分别保存。重复运行会重新获取合集成员，但跳过已有媒体，且不会删除已移出合集的文件。付费或受限视频仍需相应账号权限；下载失败会显示警告，下次运行可重试。DASH 视频合并同样需要 `ffmpeg`。
 
+### 功能3：爬取用户资料
+
+使用同一个用户 ID 文件和 Cookie，单独运行：
+
+```
+./crawl_profile.sh
+```
+
+此脚本读取 `config/profile_flags.txt`；可参考 `config_example/profile_flags.txt`。也可直接传入参数：
+
+```
+python -m users --cookie-file config/cookie.txt --user-ids-file config/user_ids.txt
+```
+
+可通过 `--output-dir` 指定输出目录。每个用户的资料保存到 `output/users/<MID>/profile.json`，包含用户名、头像 URL、本地头像文件名、简介和 UTC 获取时间；头像保存在同一目录下，名为 `avatar` 加图片扩展名（无法识别扩展名时为 `avatar.image`）。每次运行重新获取资料并下载头像；若头像格式改变，旧格式的文件会保留。重复的 MID 只处理一次。接口或下载错误会显示错误并停止，下载失败不会覆盖已保存的资料或头像；接口可能要求有效 Cookie 或限制访问。成功保存后会通知网页应用刷新。
+
 ### 本地浏览已爬取数据
 
 ```
 python -m browser --output-dir output --port 8000
 ```
 
-也可直接运行 `./run_webapp.sh`。启动后在浏览器访问 `http://127.0.0.1:8000`，支持按用户或指定合集筛选、按文本/日期/动态 ID 或 BV 号搜索、图片灯箱查看以及实况照片视频播放。合集视频与动态一同显示；合集作者不在用户备注文件中时显示 MID。可通过 `--user-ids-file` 指定用户备注文件（默认读取 `config/user_ids.txt`）。
+也可直接运行 `./run_webapp.sh`。启动后在浏览器访问 `http://127.0.0.1:8000`，支持按用户或指定合集筛选、按文本/日期/动态 ID 或 BV 号搜索、图片灯箱查看以及实况照片视频播放。合集视频与动态一同显示；作者名称优先使用用户备注，其次使用已爬取的用户名，否则显示 MID。可通过 `--user-ids-file` 指定用户备注文件（默认读取 `config/user_ids.txt`）。
 
 网页应用将目录索引保存在输出目录的 `.browser_catalog.json`，首次建立需要扫描所有文件；之后启动会先显示已保存的索引，同时在后台刷新。页面显示索引更新时间和刷新状态，也可点击 “Refresh catalog” 手动刷新。爬虫成功完成后会通知运行中的网页应用刷新；网页应用还会每 60 秒在后台检查一次，因此外部修改可能暂时不会显示。扫描失败时保留上次成功的索引并显示错误；保存失败时显示最新扫描结果和错误提示，但重启后仍使用上次保存的索引。输出目录中的 `.browser_refresh` 是爬虫的刷新通知文件。
 
 ### 代码结构
 
-`dynamic/crawler/` 和 `lists/` 分别包含动态和合集爬虫；`common/` 包含共享的下载和存储工具；
+`dynamic/crawler/`、`lists/` 和 `users/` 分别包含动态、合集和用户资料爬虫；`common/` 包含共享的下载和存储工具；
 `browser/` 包含同时浏览动态和合集的网页应用及其模板。动态爬虫和浏览器通过 `dynamic/storage_util.py` 共用动态数据存储格式和路径。

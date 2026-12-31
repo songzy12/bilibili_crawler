@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 from dynamic import storage_util
 from lists.crawler import cover_filename
+from users.crawler import load_profile
 
 _LIVE_EXTENSIONS = (".mp4", ".mov", ".video")
 
@@ -147,6 +148,13 @@ def collect_list_posts(mid, season_id, output_dir, author_name=""):
 
 def collect_catalog(output_dir, user_names=None):
     user_names = user_names or {}
+    resolved_names = {}
+
+    def author_name(mid):
+        if mid not in resolved_names:
+            resolved_names[mid] = resolve_author_name(output_dir, mid, user_names)
+        return resolved_names[mid]
+
     dynamic_root = os.path.join(output_dir, "dynamic")
     users = []
     all_posts = []
@@ -156,7 +164,7 @@ def collect_catalog(output_dir, user_names=None):
         user_dir = os.path.join(dynamic_root, entry)
         if not os.path.isdir(user_dir):
             continue
-        name = user_names.get(entry, "")
+        name = author_name(entry)
         posts = collect_user_posts(entry, output_dir, name)
         if not posts:
             continue
@@ -175,18 +183,27 @@ def collect_catalog(output_dir, user_names=None):
                         or not os.path.isdir(directory)
                         or not os.path.isfile(os.path.join(directory, "metadata.json"))):
                     continue
-                posts = collect_list_posts(mid, season_id, output_dir, user_names.get(mid, ""))
+                name = author_name(mid)
+                posts = collect_list_posts(mid, season_id, output_dir, name)
                 all_posts.extend(posts)
                 if posts:
                     user = next((user for user in users if user["mid"] == mid), None)
                     if user:
                         user["post_count"] += len(posts)
                     else:
-                        users.append({"mid": mid, "name": user_names.get(mid, ""),
+                        users.append({"mid": mid, "name": name,
                                       "post_count": len(posts)})
     users.sort(key=lambda user: user["mid"])
     all_posts.sort(key=lambda post: (post["timestamp"], post["dynamic_id"]), reverse=True)
     return users, all_posts
+
+
+def resolve_author_name(output_dir, mid, user_names):
+    name = user_names.get(mid, "")
+    if name:
+        return name
+    profile = load_profile(output_dir, mid)
+    return profile["name"] if profile else ""
 
 
 class CatalogCache:
@@ -218,6 +235,14 @@ class CatalogCache:
 
     def _load(self):
         try:
+            resolved_names = {}
+
+            def author_name(mid):
+                if mid not in resolved_names:
+                    resolved_names[mid] = resolve_author_name(
+                        self.output_dir, mid, self.user_names)
+                return resolved_names[mid]
+
             with open(self.cache_path, encoding="utf-8") as file:
                 data = json.load(file)
             if (not isinstance(data, dict) or data.get("version") != 1
@@ -230,7 +255,7 @@ class CatalogCache:
                 if (not isinstance(user, dict) or not isinstance(user.get("mid"), str)
                         or not isinstance(user.get("post_count"), int)):
                     raise ValueError("invalid cached user")
-                user["name"] = self.user_names.get(user["mid"], "")
+                user["name"] = author_name(user["mid"])
             for post in data["posts"]:
                 if (not isinstance(post, dict)
                         or not all(isinstance(post.get(key), str) for key in
@@ -245,7 +270,7 @@ class CatalogCache:
                                     or isinstance(media["live_url"], str))
                             or not isinstance(media.get("is_video"), bool)):
                         raise ValueError("invalid cached media")
-                post["author_name"] = self.user_names.get(post["mid"], "")
+                post["author_name"] = author_name(post["mid"])
             self.catalog = (data["users"], data["posts"])
             self.updated_at = data["updated_at"]
             self.revision = data["revision"]
